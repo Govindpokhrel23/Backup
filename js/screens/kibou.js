@@ -18,6 +18,7 @@
 // ============================================================
 
 import { createElement, mount, toast } from "../lib/dom.js";   // 画面の部品の道具を読む
+import { meChip } from "../components/header.js";   // 右上の自分の名前の丸（2026年12月20日）
 import { api } from "../api/index.js";   // データの窓口を読む
 import { state } from "../store.js";   // アプリの状態を読む
 import { CONFIG } from "../config.js";   // 設定を読む
@@ -104,7 +105,8 @@ export async function renderKibou(app) {   // 希望入力の画面を描く関�
       createElement("header", { class: "screen-header screen-header--compact kibou-head" },   // 見出しの入れ物
         createElement("div", { class: "kibou-head__row" },   // 1行目
           createElement("strong", { class: "kibou-head__title" }, "希望入力"),   // タイトル
-          createElement("span", { class: "badge" }, CONFIG.KIND_LABEL[state.user.kind])),   // 立場の印
+          createElement("span", { class: "badge" }, CONFIG.KIND_LABEL[state.user.kind]),   // 立場の印
+          meChip()),   // 右上の自分の名前（2026年12月20日）
         weekTabs(),   // 週のタブ
         week.prefilled ? createElement("div", { class: "kibou-prefill" }, "前の週と同じ希望を入れました。変えなければ、そのまま保存できます") : null,   // 前の週から入れた時の説明
         createElement("div", { class: "kibou-deadline" }, `${shortLabel(week.weekStart)}〜${shortLabel(addDays(week.weekStart, 6))}　締切 ${shortLabel(addDays(week.weekStart, -1))} 24時${isShain ? `　休み ${offCount}/${CONFIG.SHAIN_OFF_MAX}` : ""}`),   // 週の日付と締切（社員は休みの数も）

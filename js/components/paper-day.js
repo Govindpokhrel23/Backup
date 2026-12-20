@@ -14,6 +14,7 @@
 // ============================================================
 
 import { toDate } from "../lib/date.js";   // 日付の道具を読む
+import { shiftName } from "../lib/member-name.js";   // シフトに出す名前（苗字・ニックネーム。2026年12月20日）
 import { sortMembers, leadingShain, orderAt } from "../lib/member-order.js";   // 人の並び順（紙と同じ。2026年11月22日）
 import { workedMinutes } from "../lib/labor.js";   // 働いた時間（休憩を引く）の道具を読む
 import { roleMarks } from "../lib/roles.js";   // 立ち上げ・締めの印を出す道具を読む（2026年11月22日）
@@ -166,7 +167,7 @@ export function paperDay(props) {   // 1日の枠を作る関数
     const top = HEAD_H + index * rowH;   // 行の上
     const mid = top + rowH / 2;   // 行の真ん中
     root.append(svg("line", { x1: 0, y1: top + rowH, x2: W, y2: top + rowH, stroke: "#000", "stroke-width": 0.12 }));   // 行の下の線
-    root.append(svg("text", { x: 0.8, y: mid + font * 0.35, "font-size": font, "font-weight": index === mine ? 700 : null, textLength: [...member.name].length * font > NAME_W - 1.4 ? NAME_W - 1.4 : null, lengthAdjust: "spacingAndGlyphs" }, member.name));   // 名前（長い名前は枠に入るよう縮める）
+    root.append(svg("text", { x: 0.8, y: mid + font * 0.35, "font-size": font, "font-weight": index === mine ? 700 : null, textLength: [...shiftName(member)].length * font > NAME_W - 1.4 ? NAME_W - 1.4 : null, lengthAdjust: "spacingAndGlyphs" }, shiftName(member)));   // シフトの名前（苗字。長い名前は枠に入るよう縮める）
     if (props.hopes) { drawHope(member, mid); return; }   // 希望の枠なら、希望をかいて次の人へ（2026年11月22日）
     const shifts = props.work.filter((shift) => shift.memberId === member.id && shift.date === props.date).sort((first, second) => first.from - second.from);   // その人のその日の勤務
     let total = 0;   // その日の時間

@@ -11,7 +11,8 @@
 //   ---               ← この線より上は「社員」（紙の太い線と同じ）
 //   澤田
 //   加藤(さ)          ← （）の中は、名前のはじめの文字（同じ名字の人を見分ける）
-// 同じ書き方の名前が、ほかの店舗にもあれば「同じ人」（例：福釜と安城の両方に出る人）
+//   加藤(さ) / 加藤 紗矢   ← 「シフトに出す名前 / フルネーム」と書いてもよい（2026年12月20日。フルネームで合わせる）
+// 同じ名前（フルネームがあればフルネーム）が、ほかの店舗にもあれば「同じ人」（例：福釜と安城の両方に出る人）
 //
 // 合わせ方（紙の「加藤(さ)」→ アンケートの「加藤 さくら」）：
 //   ① 空白を外して名前がぴったり同じ
@@ -28,7 +29,8 @@ const SPLIT_LINE = /^[-ー―=＝_＿]{3,}$/;   // 3つ以上つづく線
  * 紙の順番の文を、店舗ごとに分ける
  * @param {string} text はりつけた文
  * @param {{id:string, name:string, short:string}[]} stores 店舗
- * @returns {{sections:{storeId:string, names:{label:string, shain:boolean}[]}[], error:string|null}}
+ * @returns {{sections:{storeId:string, names:{label:string, full:string, shain:boolean}[]}[], error:string|null}}
+ *   label＝シフトに出す名前、full＝フルネーム（書いてなければ空）
  */
 export function parsePaperList(text, stores) {   // 紙の順番を読む関数
   const sections = [];   // 店舗ごと
@@ -37,25 +39,28 @@ export function parsePaperList(text, stores) {   // 紙の順番を読む関数
     const line = raw.trim().replace(/^\d+[.)、．]\s*/, "");   // 前後の空白と「1.」のような番号を外す
     if (!line) continue;   // 空の行はとばす
     const store = storeOfLine(line, stores);   // 店舗の行か
-    if (store) { current = { storeId: store.id, names: [], afterSplit: false }; sections.push(current); continue; }   // 新しい店舗
+    if (store) { current = { storeId: store.id, names: [], split: undefined }; sections.push(current); continue; }   // 新しい店舗
     if (!current) return { sections: [], error: `店舗の行がありません（はじめに【今村】のように店舗を書いてください）：${line}` };   // 店舗より前に名前
-    if (SPLIT_LINE.test(line)) { current.afterSplit = true; continue; }   // 社員の線
-    current.names.push({ label: line, shain: !current.afterSplit && hasSplit(text) });   // 名前（線があって、その上なら社員）
+    if (SPLIT_LINE.test(line)) { current.split = current.names.length; continue; }   // 社員の線（ここまでの人が社員）
+    const [label, full = ""] = line.split(/\s*[/／]\s*/);   // 「シフトの名前 / フルネーム」に分ける
+    current.names.push({ label: label.trim(), full: full.trim(), shain: false });   // 名前（社員かは、あとで線の場所で決める）
   }
+  // 社員：その店舗に線があれば、線より上の人（線がない店舗は、全員バイト）
+  sections.forEach((section) => section.names.forEach((name, index) => { name.shain = section.split !== undefined && index < section.split; }));   // 線の上は社員
   return { sections: sections.map(({ storeId, names }) => ({ storeId, names })), error: sections.length ? null : "紙の順番が読めませんでした" };   // 返す
 }
 
 /**
- * 紙の人を1人ずつにまとめる（同じ書き方の名前は、ほかの店舗でも同じ人）
- * @param {{storeId:string, names:{label:string, shain:boolean}[]}[]} sections 店舗ごと
- * @returns {{key:string, label:string, shain:boolean, stores:string[]}[]} はじめに出てきた順
+ * 紙の人を1人ずつにまとめる（同じ名前は、ほかの店舗でも同じ人。フルネームがあればフルネームでくらべる）
+ * @param {{storeId:string, names:{label:string, full?:string, shain:boolean}[]}[]} sections 店舗ごと
+ * @returns {{key:string, label:string, full:string, shain:boolean, stores:string[]}[]} はじめに出てきた順
  */
 export function paperPeople(sections) {   // 紙の人をまとめる関数
   const people = new Map();   // 書き方 → 人
   for (const section of sections) {   // 店舗ごと
-    for (const { label, shain } of section.names) {   // 上から
-      const key = nameKey(label);   // 書き方（空白なし）
-      if (!people.has(key)) people.set(key, { key, label, shain, stores: [] });   // はじめて出てきた人
+    for (const { label, full = "", shain } of section.names) {   // 上から
+      const key = nameKey(full || label);   // 書き方（空白なし。フルネームがあればフルネーム）
+      if (!people.has(key)) people.set(key, { key, label, full, shain, stores: [] });   // はじめて出てきた人
       const person = people.get(key);   // その人
       person.shain = person.shain || shain;   // どこかで社員なら社員
       if (!person.stores.includes(section.storeId)) person.stores.push(section.storeId);   // 出てくる店舗
@@ -90,11 +95,6 @@ function storeOfLine(line, stores) {   // 店舗の行か調べる関数
   const text = line.replace(/[【】\[\]#＃:：\s]/g, "");   // 記号と空白を外す
   if (!text) return null;   // 空なら店舗ではない
   return stores.find((store) => text === store.name || text === store.short || text === `${store.short}店` || text === store.name.replace(/店$/, "")) || null;   // ぴったり同じ店舗
-}
-
-/** 社員の線が文のどこかにあるか（ない時は、全員バイトとして作る） */
-function hasSplit(text) {   // 線があるか調べる関数
-  return String(text || "").split(/\r?\n/).some((line) => SPLIT_LINE.test(line.trim()));   // 1行でもあれば
 }
 
 /** カタカナをひらがなにする（「(サ)」と「さくら」を比べるため） */

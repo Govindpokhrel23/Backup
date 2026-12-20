@@ -33,3 +33,4 @@
 .order-edit__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* 名前 */
 .order-edit__row .btn--tiny { min-width: 34px; min-height: 34px; }   /* ↑↓× を押しやすく */
 .order-edit .badge { color: #fff; }   /* 社員の印 */
+.bulk__short { flex: 0 1 120px; min-height: 36px; padding: 4px 8px; }   /* シフトに出す名前の欄（2026年12月20日） */

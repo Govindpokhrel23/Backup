@@ -5,6 +5,8 @@
 //
 // ・ID の欄が数字（3〜8けた）なら、そのまま ID として使う（今までどおり）
 // ・名前なら、空白を外して同じ名前の人を探す（「山田 花子」と「山田花子」は同じ）
+// ・フルネームで見つからなければ、シフトの名前（ニックネーム。例 加藤(さ)）でも探す（2026年12月20日）
+// ・数字の ID や並び順が変わっても、名前で入る人には関係ない（毎回、名前から今の ID を探すため）
 // ・同じ名前の人が2人以上いたら、どちらか分からないので ID の数字で入ってもらう
 // ・休止中（やめた人）は探さない
 // ============================================================
@@ -38,8 +40,13 @@ export async function resolveLoginId(input, db) {   // ID を出す関数
   if (ID_PATTERN.test(text)) return { loginId: text, duplicate: false };   // 数字なら、そのまま
   const key = nameKey(text);   // 比べる形
   if (!key || key.length > 40) return { loginId: null, duplicate: false };   // 空・長すぎる名前は探さない
-  const people = await db.get("members?active=eq.true&select=login_id,name");   // 働いている人の ID と名前（名前で探すため全員。少人数なので読める）
-  const hits = (people || []).filter((member) => nameKey(member.name) === key);   // 同じ名前の人
-  if (hits.length > 1) return { loginId: null, duplicate: true };   // 2人以上なら分からない
-  return { loginId: hits[0]?.login_id ? String(hits[0].login_id) : null, duplicate: false };   // 1人なら、その ID
+  // 働いている人の ID・名前・シフトの名前（名前で探すため全員。少人数なので読める）
+  // シフトの名前（short_name）の列がまだない時（SQL を動かす前）は、名前だけで探す（2026年12月20日）
+  const people = await db.get("members?active=eq.true&select=login_id,name,short_name").catch(() => db.get("members?active=eq.true&select=login_id,name"));   // 読む
+  const byName = (people || []).filter((member) => nameKey(member.name) === key);   // ① フルネームが同じ人
+  if (byName.length > 1) return { loginId: null, duplicate: true };   // 2人以上なら分からない
+  if (byName.length === 1) return { loginId: String(byName[0].login_id), duplicate: false };   // 1人ならその人
+  const byShort = (people || []).filter((member) => member.short_name && nameKey(member.short_name) === key);   // ② シフトの名前（ニックネーム）が同じ人
+  if (byShort.length > 1) return { loginId: null, duplicate: true };   // 2人以上なら分からない
+  return { loginId: byShort[0]?.login_id ? String(byShort[0].login_id) : null, duplicate: false };   // 1人ならその人
 }

@@ -48,13 +48,13 @@ export const membersApi = {   // 店員の窓口
    * 店員を作る（店長）。account:false ならアカウントはまだ作らない
    * @returns {{member, code}} code＝初回コード（アカウントなしの時は null）
    */
-  async createMember({ name, kind, skills, everyday, stores, account = true }) {   // 店員を作る関数
+  async createMember({ name, kind, skills, everyday, stores, account = true, shortName = null }) {   // 店員を作る関数
     const boss = await requireManager();                               // 店長
     if (!name?.trim()) throw new Error("名前を入れてください");   // 名前がなければ止める
     const list = stores?.length ? stores : [{ storeId: await currentStore(), rank: 1 }];   // 行ける店舗
     const client = await supabaseClient();   // Supabase の道具
     const row = must(await client.from("members").insert(memberTo({   // 作った店員
-      id: newId(), companyId: boss.companyId, name: name.trim(), role: "staff", kind, skills,   // ID・会社・名前・役割・立場・できること
+      id: newId(), companyId: boss.companyId, name: name.trim(), ...(shortName ? { shortName: shortName.trim() } : {}), role: "staff", kind, skills,   // ID・会社・名前・役割・立場・できること
       everyday: !!everyday, active: true, account: "none",   // 毎日入るか・休止していない・まだアカウントなし
       storeId: list.find((storeRank) => storeRank.rank === 1)?.storeId || list[0].storeId, stores: list,   // 所属店（順位1の店）と働ける店舗
     })).select().single());                                            // 作った店員

@@ -209,3 +209,12 @@ test("初回パスワードの確認だけ（check）：正しくても使用済
   const again = await worker.fetch(req("/activate", { loginId: "2004", code: "5678", check: true }), env, { fetch: server.fetch });   // もう一度
   assert.equal(again.status, 400);   // 使用済みなので使えない
 });
+
+test("名前で：フルネームがなければシフトの名前（ニックネーム）でも入れる。列がまだなくても名前で入れる（2026年12月20日）", async () => {   // テスト：ニックネーム
+  const one = fakeWithPeople({ people: [{ login_id: "2030", name: "加藤 テスト子", short_name: "加藤(さ)" }] });   // 1人
+  assert.deepEqual(await (await worker.fetch(req("/login-id", { name: "加藤(さ)" }), env, { fetch: one.fetch })).json(), { loginId: "2030" });   // ニックネームで
+  assert.deepEqual(await (await worker.fetch(req("/login-id", { name: "加藤テスト子" }), env, { fetch: one.fetch })).json(), { loginId: "2030" });   // フルネームで
+  // short_name の列がない Supabase（SQL を動かす前）：1回目はエラー、2回目（名前だけ）で読める
+  const old = async (url) => (String(url).includes("short_name") ? new Response("{}", { status: 400 }) : new Response(JSON.stringify([{ login_id: "2031", name: "テスト 一" }]), { status: 200 }));   // にせもの
+  assert.deepEqual(await (await worker.fetch(req("/login-id", { name: "テスト一" }), env, { fetch: old })).json(), { loginId: "2031" });   // 名前で入れる
+});

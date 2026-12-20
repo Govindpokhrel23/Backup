@@ -128,3 +128,13 @@ input, select, textarea { font-size: 16px; }   /* 入力欄（16px より小さ�
 .view-toggle .seg__btn { min-height: 34px; min-width: 52px; font-size: 13px; padding: 0 10px; }   /* ボタン */
 /* 下のメニューが5つになったので、文字が2行にならないように少しせまく（2026年11月22日） */
 .tabbar__btn { min-width: 0; padding: 0 2px; white-space: nowrap; letter-spacing: -0.02em; }   /* タブのボタン */
+
+/* ---------- 右上の「自分の名前」の丸（2026年12月20日。components/header.js の meChip） ---------- */
+.screen-header__right { display: flex; align-items: center; gap: 6px; margin-left: auto; min-width: 0; }   /* 右上のまとまり */
+.me-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 180px; min-height: 34px; padding: 2px 10px 2px 2px; border: none; border-radius: 999px; background: var(--cream); color: var(--brown); font-size: 13px; font-weight: 700; cursor: pointer; }   /* 名前の丸（クリームの地） */
+.me-chip__dot { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--brown); color: var(--cream); font-size: 14px; }   /* 丸（名前の1文字目） */
+.me-chip__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* 名前（長い時は…） */
+.screen-header--slim .me-chip { min-height: 30px; }   /* 小さい見出しの時 */
+.screen-header--slim .me-chip__dot { width: 26px; height: 26px; }   /* 小さい見出しの時の丸 */
+.kibou-head__row { justify-content: flex-start; gap: 8px; }   /* 希望入力：タイトルと立場をならべる */
+.kibou-head__row .me-chip { margin-left: auto; }   /* 自分の名前は右上 */

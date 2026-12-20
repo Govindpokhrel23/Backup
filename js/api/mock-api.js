@@ -214,7 +214,7 @@ export const mockApi = {   // テスト版の窓口（Supabase 版と同じ関�
    *   → あとでスタッフの登録・設定の「アカウントを作る」で初回コードを出す
    * @returns {{member, code}} code＝本人に渡す初回コード（6桁。アカウントなしの時は null）
    */
-  async createMember({ name, kind, skills, everyday, stores, account = true }) {   // 店員を作る関数
+  async createMember({ name, kind, skills, everyday, stores, account = true, shortName = null }) {   // 店員を作る関数
     const data = load();   // 保存してあるデータを読む
     requireManager(data);   // 店長でなければ止める
     // ID は会社の中で一番大きい番号＋1
@@ -226,7 +226,7 @@ export const mockApi = {   // テスト版の窓口（Supabase 版と同じ関�
       storeId: list.find((storeRank) => storeRank.rank === 1)?.storeId || list[0].storeId,   // 所属店（順位1の店）
       stores: list,   // 働ける店舗
       loginId: String(maxId + 1),   // 次のログインID
-      name, role: "staff", kind, skills, everyday: !!everyday, active: true,   // 名前・役割・立場・できること・毎日・使う
+      name, shortName: shortName || null, role: "staff", kind, skills, everyday: !!everyday, active: true,   // 名前・シフトの名前・役割・立場・できること・毎日・使う
       account: account ? "invited" : "none",        // none＝まだアカウントなし / invited＝初回コードを出した
     };
     if (!name?.trim()) return fail("名前を入れてください");   // 名前がなければ止める
@@ -717,7 +717,8 @@ function defaultHours() {   // はじめの営業時間を作る関数
 function idOf(data, input) {   // ID にする関数
   const text = String(input || "").trim();   // 前後の空白を外す
   if (/^\d{3,8}$/.test(text)) return text;   // 数字ならそのまま
-  const hits = data.members.filter((member) => member.active && nameKey(member.name) === nameKey(text));   // 同じ名前の人
+  let hits = data.members.filter((member) => member.active && nameKey(member.name) === nameKey(text));   // 同じ名前の人
+  if (!hits.length) hits = data.members.filter((member) => member.active && member.shortName && nameKey(member.shortName) === nameKey(text));   // なければシフトの名前（ニックネーム）
   if (hits.length > 1) throw new Error("同じ名前の人がいます。店長に ID（数字）を聞いて、ID で入ってください");   // 2人いたら止める
   return hits[0]?.loginId || text;   // 1人ならその ID（いなければそのまま＝あとで「違います」になる）
 }

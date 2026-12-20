@@ -525,3 +525,15 @@
 .kibou-day__chips .time-range { display: flex; align-items: center; gap: 2px; border: 2px solid var(--hall); border-radius: 999px; padding: 0 4px; min-width: 0; }   /* 時間の欄（青いわく） */
 .kibou-day__chips .time-range .select { min-height: 32px; padding: 0 2px; font-size: 13px; border: none; background: transparent; min-width: 0; flex: 1; text-align: center; }   /* 時間を選ぶ欄（小さく） */
 .kibou-prefill { font-size: 12px; color: #2F7D4F; font-weight: 700; }   /* 前の週から入れた時の説明（緑） */
+
+/* ---------- ID・パスワードの一覧の印刷（2026年12月20日。components/print-accounts.js） ---------- */
+#print-area .acct { display: none; }   /* 画面には出さない */
+@media print {   /* 印刷の時 */
+  #print-area.is-list { width: auto; height: auto; overflow: visible; }   /* 表は何ページになってもよい（紙のシフトの「1ページ」の決まりを外す） */
+  #print-area .acct { display: block; font-family: "Hiragino Sans", "Noto Sans CJK JP", sans-serif; font-size: 11pt; }   /* 表を出す */
+  .acct__title { font-size: 15pt; margin: 0 0 3mm; }   /* 見出し */
+  .acct__note { font-size: 9pt; margin: 2mm 0; }   /* 説明 */
+  .acct__table { width: 100%; border-collapse: collapse; }   /* 表 */
+  .acct__table th, .acct__table td { border: 0.3mm solid #000; padding: 1.5mm 2mm; text-align: left; }   /* マス */
+  .acct__table tr { break-inside: avoid; page-break-inside: avoid; }   /* 1行がページで切れないように */
+}

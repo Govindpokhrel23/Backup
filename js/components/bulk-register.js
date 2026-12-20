@@ -20,6 +20,9 @@ import { api } from "../api/index.js";   // データの窓口を読む
 import { readRoster } from "../lib/roster-csv.js";   // アンケートの表を読む道具を読む
 import { parsePaperList, paperPeople, matchPaperName } from "../lib/paper-roster.js";   // 紙の順番を読む・合わせる道具を読む
 import { inviteText, smsLink, lineLink } from "../lib/invite-message.js";   // 送る文・リンクの道具を読む
+import { fullName } from "../lib/member-name.js";   // 「苗字 名前」の形にする道具を読む（2026年12月20日）
+import { nameKey } from "../lib/roster-csv.js";   // 名前を比べる形にする道具を読む
+import { printAccounts } from "./print-accounts.js";   // ID・パスワードの一覧を印刷する道具を読む（2026年12月20日）
 
 /** 選ぶ欄の「アンケートなし」 */
 const NO_FORM = "none";   // 6けたのコードで作る
@@ -106,17 +109,22 @@ export function bulkRegister({ stores, members, onClose }) {   // まとめて�
   function buildRows() {   // 合わせる関数
     const used = new Set();   // もう合わせたアンケート
     const list = paperPeople(sections).map((person) => {   // 紙の人（はじめに出てきた順）
-      const existing = matchPaperName(person.label, members);   // 登録ずみの人に合うか
       const free = forms.filter((form) => !used.has(form.key));   // まだのアンケート
-      const hit = existing < 0 ? matchPaperName(person.label, free) : -1;   // アンケートに合うか（登録ずみなら探さない）
+      // フルネームが書いてあれば、フルネームがぴったりの人。なければ紙の名前（苗字・ニックネーム）で探す
+      const find = (list) => {   // 探す関数
+        const exact = person.full ? list.findIndex((each) => nameKey(each.name) === nameKey(person.full)) : -1;   // フルネームがぴったり
+        return exact >= 0 ? exact : matchPaperName(person.label, list);   // なければ紙の名前（苗字）で
+      };
+      const existing = find(members);   // 登録ずみの人に合うか
+      const hit = existing < 0 ? find(free) : -1;   // アンケートに合うか（登録ずみなら探さない）
       const form = hit >= 0 ? free[hit] : null;   // 合ったアンケート
       if (form) used.add(form.key);   // 使った
-      return { key: `p-${person.key}`, personKey: person.key, label: person.label, shain: person.shain, paperStores: person.stores, include: true,   // 紙の人
+      return { key: `p-${person.key}`, personKey: person.key, label: person.label, full: person.full, shortName: person.label, shain: person.shain, paperStores: person.stores, include: true,   // 紙の人（シフトの名前＝紙の名前）
         existingId: existing >= 0 ? members[existing].id : null, formKey: form?.key || null };   // 登録ずみ・アンケート
     });
     // 紙にいない、アンケートだけの人（いちばん下。店舗はアンケートのとおり）
     forms.filter((form) => !used.has(form.key) && form.status !== "exists")   // まだ合わせていない人
-      .forEach((form) => list.push({ key: `f-${form.key}`, personKey: null, label: null, shain: false, paperStores: [], include: form.phoneOk, existingId: null, formKey: form.key }));   // アンケートだけ
+      .forEach((form) => list.push({ key: `f-${form.key}`, personKey: null, label: null, full: "", shortName: "", shain: false, paperStores: [], include: form.phoneOk && form.stores.length > 0, existingId: null, formKey: form.key }));   // アンケートだけ（店舗を選んでいない人は、はじめはチェックなし）
     return list;   // 一覧
   }
 
@@ -126,8 +134,8 @@ export function bulkRegister({ stores, members, onClose }) {   // まとめて�
   }
 
   /** その行で登録する名前（アンケートの名前があればそれ。なければ紙の名前） */
-  function nameOf(row) {   // 名前を出す関数
-    return formOf(row)?.name || row.label || "";   // 名前
+  function nameOf(row) {   // 名前を出す関数（「苗字 名前」の形）
+    return fullName(row.full || formOf(row)?.name || row.label || "", row.label || "");   // フルネーム（紙の苗字のあとに空白を入れる）
   }
 
   /** その行の行ける店舗（アンケートの店舗が紙にあればメイン。ないなら紙のはじめの店舗） */
@@ -144,14 +152,16 @@ export function bulkRegister({ stores, members, onClose }) {   // まとめて�
     const fresh = chosen.filter((row) => !row.existingId);   // 新しく作る人
     const noStore = fresh.filter((row) => !storesOf(row).length).length;   // 店舗がない人
     const noForm = fresh.filter((row) => !formOf(row)?.phoneOk).length;   // 電話番号がない人（6けたのコード）
+    const twins = chosen.filter((row) => sameShort(row)).length;   // 同じシフトの名前の人
     return [   // 返す
       createElement("h2", { class: "card__title" }, `新しく ${fresh.length}人・並び順だけ ${chosen.length - fresh.length}人`),   // 見出し
       createElement("div", { class: "home-muted" }, "紙の名前に合うアンケートを自動で選びました。ちがう時は、下の欄で選びなおしてください"),   // 説明
       rows.map((row) => personRow(row)),   // 1人ずつ
       noForm ? createElement("div", { class: "bulk__warn" }, `電話番号がない人 ${noForm}人は、最初のパスワードを6けたのコードで作ります（あとで LINE などで本人に送る）`) : null,   // 6けたの説明
       noStore ? createElement("div", { class: "bulk__warn" }, `店舗が分からない人が ${noStore}人います（チェックを外すか、紙の順番に入れてください）`) : null,   // 店舗なし
+      twins ? createElement("div", { class: "bulk__warn" }, `同じ店舗に同じシフトの名前の人がいます（${twins}人）。同じ人ならどちらかのチェックを外す、別の人なら 加藤(さ) のようにニックネームを決めてください`) : null,   // 同じ名前
       createElement("div", { class: "chip-row" },   // ボタンの行
-        createElement("button", { class: "btn btn--primary", disabled: !chosen.length || noStore > 0, onclick: register }, `${chosen.length}人を登録する`),   // 登録
+        createElement("button", { class: "btn btn--primary", disabled: !chosen.length || noStore > 0 || twins > 0, onclick: register }, `${chosen.length}人を登録する`),   // 登録
         createElement("button", { class: "btn", onclick: () => { step = "input"; draw(); } }, "もどる")),   // もどる
     ];
   }
@@ -167,10 +177,13 @@ export function bulkRegister({ stores, members, onClose }) {   // まとめて�
         .map((each) => createElement("option", { value: `f:${each.key}`, selected: value === `f:${each.key}` }, `アンケート：${each.name}（…${each.phone.slice(-2)}）`)),   // アンケートの人（電話は下2けただけ見せる）
       row.label ? members.map((member) => createElement("option", { value: `m:${member.id}`, selected: value === `m:${member.id}` }, `登録ずみ：${member.name}`)) : null);   // 登録ずみの人（紙の人だけ）
     const where = storesOf(row).map((storeRank) => `${short(storeRank.storeId)}${storeRank.rank === 1 ? "" : "(応援)"}`).join("・");   // 店舗
+    const twins = sameShort(row);   // 同じ店舗に、同じシフトの名前の人
     return createElement("div", { class: `bulk__row ${row.include ? "" : "is-off"}` },   // 行
       createElement("label", { class: "bulk__check" },   // チェック
         createElement("input", { type: "checkbox", checked: row.include, onchange: (event) => { row.include = event.target.checked; draw(); } }),   // チェックの箱
-        createElement("strong", null, row.label || nameOf(row))),   // 紙の名前（なければアンケートの名前）
+        createElement("strong", null, nameOf(row))),   // アプリの名前（苗字 名前）
+      createElement("input", { class: "input bulk__short", value: row.shortName || "", placeholder: "シフトの名前", "aria-label": "シフトに出す名前", onchange: (event) => { row.shortName = event.target.value.trim(); draw(); } }),   // シフトに出す名前（直せる）
+      twins ? createElement("span", { class: "badge badge--warn" }, `同じシフトの名前：${twins}`) : null,   // 同じ名前の注意
       row.shain ? createElement("span", { class: "badge" }, "社員") : null,   // 社員
       row.label ? null : createElement("span", { class: "badge badge--warn" }, "紙にない"),   // アンケートだけの人
       row.existingId ? createElement("span", { class: "badge badge--ok" }, "登録ずみ・並び順だけ") : null,   // 登録ずみ
@@ -178,6 +191,14 @@ export function bulkRegister({ stores, members, onClose }) {   // まとめて�
       createElement("span", { class: "home-muted" }, where || "店舗なし"),   // 店舗
       select,   // 合わせる人
     );
+  }
+
+  /** 同じ店舗に同じシフトの名前の人がいれば、その人の名前（店長がニックネームを決める） */
+  function sameShort(row) {   // 同じシフトの名前を探す関数
+    if (!row.include || !row.shortName) return "";   // 出さない人・名前なしは見ない
+    const mine = new Set(storesOf(row).map((storeRank) => storeRank.storeId));   // この人の店舗
+    const others = rows.filter((other) => other !== row && other.include && nameKey(other.shortName || "") === nameKey(row.shortName) && storesOf(other).some((storeRank) => mine.has(storeRank.storeId)));   // 同じ名前の人
+    return others.map((other) => nameOf(other)).join("、");   // 名前
   }
 
   /** 合わせる人を選びなおす */
@@ -200,7 +221,7 @@ export function bulkRegister({ stores, members, onClose }) {   // まとめて�
           if (row.personKey) ids.set(row.personKey, row.existingId);   // ID だけ覚える
           results.push({ name: members.find((member) => member.id === row.existingId)?.name || row.label, existing: true });   // 結果
         } else {   // 新しく作る
-          const { member } = await api.createMember({ name: nameOf(row), kind: row.shain ? "shain" : "baito", everyday: false, skills: { hall: 0, kitchen: 0, open: 0, close: 0 }, stores: storesOf(row), account: false });   // 店員を作る
+          const { member } = await api.createMember({ name: nameOf(row), shortName: row.shortName || null, kind: row.shain ? "shain" : "baito", everyday: false, skills: { hall: 0, kitchen: 0, open: 0, close: 0 }, stores: storesOf(row), account: false });   // 店員を作る
           if (row.personKey) ids.set(row.personKey, member.id);   // 覚える
           let code;   // 最初のパスワード
           if (form?.phoneOk) { code = form.phone.slice(-4); await api.setLoginCode(member.id, code); }   // 電話番号の下4けた
@@ -234,6 +255,7 @@ export function bulkRegister({ stores, members, onClose }) {   // まとめて�
       createElement("div", { class: "home-muted" }, `送った ${made.filter((result) => result.sent).length} / ${made.length}人`),   // 送った数
       made.map((result) => sendRow(result)),   // 1人ずつ
       failed.length ? createElement("div", { class: "bulk__warn" }, `できなかった人：${failed.map((result) => `${result.name}（${result.error}）`).join("、")}`) : null,   // 失敗
+      createElement("button", { class: "btn btn--primary", onclick: () => printAccounts(made.map((result) => ({ name: result.name, loginId: result.loginId, code: result.code, byPhone: result.byPhone }))) }, "ID・パスワードの一覧を印刷（PDF）"),   // 一覧を印刷
       createElement("button", { class: "btn", onclick: async () => {   // 閉じる
         const codes = made.filter((result) => !result.byPhone && !result.sent).length;   // まだ送っていない6けたの人
         if (codes && !(await confirmDialog({ title: `6けたのコードの人が ${codes}人います`, body: "閉じるとコードはもう出ません（あとからは「パスワードをリセット」）。閉じますか？", yes: "閉じる", no: "もどる", warn: true }))) return;   // 確かめる

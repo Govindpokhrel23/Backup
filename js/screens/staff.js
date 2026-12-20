@@ -20,6 +20,7 @@ import { screenHeader } from "../components/header.js";   // 見出しの部品�
 import { bulkRegister } from "../components/bulk-register.js";   // まとめて登録の部品を読む（2026年11月22日）
 import { orderEditor } from "../components/order-editor.js";   // 並び順の部品を読む（2026年12月20日）
 import { sortMembers } from "../lib/member-order.js";   // 人の並び順の道具を読む（2026年12月20日）
+import { shiftName } from "../lib/member-name.js";   // シフトに出す名前の道具を読む（2026年12月20日）
 
 /** 順番の呼び方 */
 const rankWord = (rank) => ({ 1: "メイン", 2: "2nd", 3: "3rd" }[rank] || "");   // 順位の文字（1→メイン）
@@ -135,7 +136,7 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
           minor: !!wages.find((wage) => wage.memberId === member.id)?.minor,                  // 18歳未満か
           monthHoursMax: wages.find((wage) => wage.memberId === member.id)?.monthHoursMax ?? "",   // 月の上限時間
           yearYenMax: wages.find((wage) => wage.memberId === member.id)?.yearYenMax ?? "" }       // 年の上限金額
-      : { name: "", kind: "baito", everyday: false, skills: { hall: 0, kitchen: 0, open: 0, close: 0 }, rule: "",   // 新しい人のはじめの内容
+      : { name: "", shortName: "", kind: "baito", everyday: false, skills: { hall: 0, kitchen: 0, open: 0, close: 0 }, rule: "",   // 新しい人のはじめの内容
           stores: [{ storeId: state.storeId, rank: 1 }], hourly: 1100, transport: 0, minor: false, monthHoursMax: "", yearYenMax: "" };   // 今の店舗がメイン・時給1100円
 
     const box = createElement("section", { class: "card staff-form" });   // フォームの入れ物
@@ -167,12 +168,23 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
         )));
     }
 
+    /** 同じ店舗に、同じシフトの名前の人がいれば注意を出す（店長がニックネームを決める。2026年12月20日） */
+    function sameShortWarning() {   // 注意を作る関数
+      const mine = shiftName({ name: draft.name, shortName: draft.shortName });   // この人のシフトの名前
+      const same = members.filter((other) => other.id !== member?.id && other.active && other.rankHere === 1 && shiftName(other) === mine);   // 同じ名前の人
+      return same.length && mine ? createElement("div", { class: "notice notice--warn" }, `「${mine}」がほかにもいます（${same.map((other) => other.name).join("、")}）。シフトに出す名前を 加藤(さ) のように分けてください`) : null;   // 注意
+    }
+
     /** フォームの中身 */
     function fields() {   // 入力の所の中身を作る関数
       const name = createElement("input", { class: "input", value: draft.name, placeholder: "名前", oninput: (event) => { draft.name = event.target.value; } });   // 名前の欄
       return [   // 返す
         createElement("h2", { class: "card__title" }, member ? `${member.name} を直す` : "アカウントを作る"),   // 見出し
-        createElement("label", { class: "field" }, "名前", name),   // 名前
+        createElement("label", { class: "field" }, "名前（苗字 名前）", name),   // 名前（フルネーム）
+        // シフトの表に出す名前（2026年12月20日）：空なら苗字。同じ苗字の人がいる時は 加藤(さ) のようにニックネームを決める
+        createElement("label", { class: "field" }, "シフトに出す名前（空なら苗字。同じ苗字の人は 加藤(さ) のように）",   // シフトの名前
+          createElement("input", { class: "input", value: draft.shortName || "", placeholder: "例：加藤(さ)", oninput: (event) => { draft.shortName = event.target.value; } })),   // 欄
+        sameShortWarning(),   // 同じシフトの名前の人がいれば注意
 
         createElement("div", { class: "field" }, "立場",   // 立場
           createElement("div", { class: "chip-row" },   // ボタンの行
@@ -243,6 +255,8 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
     if (!draft.name.trim()) { toast("名前を入れてください"); return; }   // 名前がなければ止める
     if (!draft.stores.some((storeRank) => storeRank.rank === 1)) { toast("メインの店舗を1つ選んでください"); return; }   // メインの店舗がなければ止める
     const data = { name: draft.name.trim(), kind: draft.kind, everyday: draft.everyday, skills: draft.skills, stores: draft.stores };   // 保存する中身
+    const short = String(draft.shortName || "").trim();   // シフトの名前
+    if (short || member?.shortName) data.shortName = short || null;   // 入れた時・消した時だけ送る（2026年12月20日）
     if (member) {   // 直す時
       await api.saveMember({ ...member, ...data });   // 店員を保存
       await api.saveMemberRule(member.id, draft.rule);   // メモを保存

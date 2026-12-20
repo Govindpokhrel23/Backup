@@ -64,6 +64,8 @@ create table if not exists members (   -- 店員の表
 );
 -- 開発者アカウント（アプリを直す人。2026年11月12日）：店長と同じことができるが、シフト・店員の一覧には出ない
 alter table members add column if not exists developer boolean not null default false;   -- 開発者なら true
+-- シフトに出す名前（2026年12月20日）：アプリの名前は「苗字 名前」、シフトの表は苗字だけ（同じ苗字の人は 加藤(さ) のようなニックネーム）
+alter table members add column if not exists short_name text;   -- シフトに出す名前（空なら名前の苗字）
 
 
 -- 人ごとのルール（店長だけ）

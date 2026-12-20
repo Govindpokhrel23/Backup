@@ -17,6 +17,7 @@
 // ============================================================
 
 import { createElement } from "../lib/dom.js";                 // 画面の部品を作る道具を読む
+import { shiftName } from "../lib/member-name.js";   // シフトに出す名前（苗字・ニックネーム。2026年12月20日）
 import { label, today } from "../lib/date.js";                         // 日付を「11/16（月）」にする道具を読む
 import { workedMinutes, hoursText } from "../lib/labor.js";     // 働いた時間の計算と表示の道具を読む
 import { fmt } from "../lib/time.js";                           // 時刻を「9:00」にする道具を読む
@@ -106,9 +107,9 @@ function memberRow(props, member) {   // 1人の行を作る関数
   const minutes = mine.reduce((sum, shift) => sum + workedMinutes(shift), 0);      // その人の週の働く時間（休憩を引く）
   return createElement("tr", { class: props.selectedId === member.id ? "is-selected" : "" },   // 行（選んでいれば色を変える）
     createElement("th", { class: "wk__name", scope: "row" },   // 名前のマス
-      createElement("span", { class: "wk__avatar", "aria-hidden": "true" }, [...member.name][0] || ""),   // 丸い印（名前の1文字。写真は使わない）
+      createElement("span", { class: "wk__avatar", "aria-hidden": "true" }, [...shiftName(member)][0] || ""),   // 丸い印（名前の1文字。写真は使わない）
       createElement("span", { class: "wk__who" },   // 名前と時間
-        createElement("span", { class: "wk__nameText" }, member.name),   // 名前
+        createElement("span", { class: "wk__nameText" }, shiftName(member)),   // 名前
         createElement("span", { class: "wk__hours num" }, minutes ? hoursText(minutes).replace("時間", "h").replace("分", "") : "0h"))),   // 週の時間（例「32h30」）
     props.dates.map((date) => dayCell(props, member, date)),   // 7日のマス
   );
