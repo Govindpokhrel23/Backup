@@ -137,3 +137,59 @@ test("はじめての方：同じ場所から1分に10回をこえると止ま�
   assert.equal(res.status, 500);   // エラー
   assert.ok(!(await res.text()).includes("secret internal detail"), "中の文が見えている");   // 中身は見せない
 });
+
+// ------------------------------------------------------------
+// 名前でログイン・最初のパスワード＝電話番号の下4けた（2026年11月22日）
+// ------------------------------------------------------------
+
+/**
+ * 名前で探す時のにせものの Supabase（働いている人の名前の一覧を返す）
+ * @param {object} state fakeServer と同じ ＋ people（名前の一覧）
+ */
+function fakeWithPeople(state) {   // 名前の一覧も返すにせもの
+  const base = fakeServer(state);   // もとのにせもの
+  const fetch = async (url, init = {}) => {   // 名前の一覧だけ先に返す
+    if (url.includes("/rest/v1/members?active=eq.true")) { base.calls.push({ url, method: "GET" }); return new Response(JSON.stringify(state.people || []), { status: 200 }); }   // 名前の一覧
+    if (url.includes("/rest/v1/members?id=eq.")) { base.calls.push({ url, method: "GET" }); return new Response(JSON.stringify(state.target ? [state.target] : []), { status: 200 }); }   // コードを出す店員
+    if (url.includes("/rest/v1/members?auth_id")) return new Response(JSON.stringify([{ id: "boss", role: state.role, active: true, company_id: "c1" }]), { status: 200 });   // ログインした人（会社つき）
+    if (url.includes("/rest/v1/login_codes?on_conflict")) { base.calls.push({ url, method: init.method, body: JSON.parse(init.body) }); return new Response(null, { status: 201 }); }   // 初回コードを入れる
+    return base.fetch(url, init);   // ほかは、もとのにせもの
+  };
+  return { calls: base.calls, fetch };   // 使うもの
+}
+
+test("名前で：はじめての方は「名前＋下4けた」で入れて、ID を返す（空白ちがいも同じ人）", async () => {   // テスト：名前で activate
+  const server = fakeWithPeople({ people: [{ login_id: "2010", name: "テスト 花子" }, { login_id: "2011", name: "テスト太郎" }], code: { login_id: "2010", code: "5678", used: false, attempts: 0, created_at: now }, member: { id: "m1", auth_id: null, active: true } });   // にせもの
+  const res = await worker.fetch(req("/activate", { loginId: "テスト花子", code: "5678", password: "abcdefgh" }), env, { fetch: server.fetch });   // 名前で
+  assert.equal(res.status, 200);   // 成功
+  assert.equal((await res.json()).loginId, "2010");   // ID を返す
+  assert.ok(server.calls.some((call) => call.url.includes("login_codes?login_id=eq.2010")));   // その人のコードを見た
+});
+
+test("名前で：同じ名前が2人なら止まる・いない名前は「違います」", async () => {   // テスト：同じ名前・いない名前
+  const twins = fakeWithPeople({ people: [{ login_id: "2010", name: "テスト花子" }, { login_id: "2012", name: "テスト 花子" }] });   // 同じ名前が2人
+  assert.equal((await worker.fetch(req("/login-id", { name: "テスト花子" }), env, { fetch: twins.fetch })).status, 409);   // 分からないので止まる
+  const none = fakeWithPeople({ people: [] });   // だれもいない
+  const res = await worker.fetch(req("/login-id", { name: "だれか" }), env, { fetch: none.fetch });   // いない名前
+  assert.equal(res.status, 400);   // 違います
+  const one = fakeWithPeople({ people: [{ login_id: "2010", name: "テスト花子" }] });   // 1人
+  assert.deepEqual(await (await worker.fetch(req("/login-id", { name: "テスト花子" }), env, { fetch: one.fetch })).json(), { loginId: "2010" });   // ID を返す
+});
+
+test("/set-code：店長だけが、同じ会社の人に4けたの最初のパスワードを入れられる", async () => {   // テスト：最初のパスワード
+  const boss = fakeWithPeople({ role: "manager", target: { id: "m9", login_id: "2020", account: "none" } });   // 店長
+  const ok = await worker.fetch(req("/set-code", { memberId: "m9", code: "1234" }, { Authorization: "Bearer good" }), env, { fetch: boss.fetch });   // 入れる
+  assert.equal(ok.status, 200);   // 成功
+  const saved = boss.calls.find((call) => call.url.includes("login_codes?on_conflict"));   // 入れたお願い
+  assert.equal(saved.body.code, "1234");   // 4けた
+  assert.equal(saved.body.attempts, 0);   // まちがいの回数は0から
+  assert.ok(boss.calls.some((call) => call.url.includes("company_id=eq.c1")), "同じ会社の人だけ");   // 会社でしぼっている
+  const staff = fakeWithPeople({ role: "staff", target: { id: "m9", login_id: "2020" } });   // 店員
+  assert.equal((await worker.fetch(req("/set-code", { memberId: "m9", code: "1234" }, { Authorization: "Bearer good" }), env, { fetch: staff.fetch })).status, 403);   // 店員はことわる
+  assert.equal((await worker.fetch(req("/set-code", { memberId: "m9", code: "12" }, { Authorization: "Bearer good" }), env, { fetch: boss.fetch })).status, 400);   // 4けたでなければことわる
+});
+
+test("はじめての方：4けたのコードも、まちがい5回で使えなくなる", async () => {   // テスト：4けたの総当たり
+  const locked = fakeServer({ code: { login_id: "2004", code: "5678", used: false, attempts: 5, created_at: now }, member: { id: "m1", active: true } });   // 5回まちがえた
+  assert.equal((await worker.fetch(req("/activate", { loginId: "2004", code: "5678", password: "abcdefgh" }), env, { fetch: locked.fetch })).status, 429);   // 使えない
+});

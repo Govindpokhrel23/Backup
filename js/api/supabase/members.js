@@ -10,6 +10,7 @@ import {   // Supabase の道具を読む
   supabaseClient, must, newId, requireMe, requireManager, currentStore,   // 通信・ID・ログインのチェック・今の店舗
   memberFrom, memberTo, companyMembers, companyStores, canWorkAt, rankAt,   // 店員の形の変換・会社の店員と店舗・働ける店と順位
 } from "./core.js";   // 読む元
+import { callWorker } from "./worker-call.js";   // Worker に送る道具を読む（2026年11月22日）
 
 /** 画面の関数（supabase-api.js で合体する） */
 export const membersApi = {   // 店員の窓口
@@ -77,6 +78,16 @@ export const membersApi = {   // 店員の窓口
     await requireManager();   // 店長でなければ止める
     const client = await supabaseClient();   // Supabase の道具
     return must(await client.rpc("issue_login_code", { p_member_id: memberId }));   // 新しい初回コードを返す
+  },
+
+  /**
+   * 最初のパスワード（電話番号の下4けた）を決める（店長）。2026年11月22日
+   * 本人は「名前」と「この4けた」で「はじめての方」から入り、自分のパスワードを決める（7日まで・5回まで）
+   * @returns {{loginId:string}}
+   */
+  async setLoginCode(memberId, code) {   // 最初のパスワードを決める関数
+    await requireManager();   // 店長でなければ止める
+    return callWorker("/set-code", { memberId, code: String(code) }, { withLogin: true });   // Worker が初回コードにする（管理用の鍵が必要なので Worker で）
   },
 
   // ---------- 人ごとのルール（店長だけ） ----------

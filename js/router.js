@@ -5,10 +5,13 @@
 // ・URL の # のあとで画面を決める（例：index.html#/kibou）
 //   → ブラウザの「戻る」も効く。ページの読み直しは起きない
 // ・役割（店長／店員）で、使えるタブと画面が変わる（設計書3章）
+// ・希望だけモード（config.js の HOPES_ONLY。2026年11月22日）の間は、
+//   希望の画面・スタッフの登録・設定だけ開ける。ほかの画面は一時停止（開こうとすると希望の画面へ）
 // ============================================================
 
 import { state, isManager, setViewAsStaff } from "./store.js";   // ログイン中の人・店長か調べる道具・見る画面の切りかえを読む
 import { createElement, mount, icon } from "./lib/dom.js";   // 画面の部品の道具を読む
+import { CONFIG } from "./config.js";   // 設定を読む（希望だけモード）
 
 // 画面のファイル（1画面＝1ファイル）
 import { renderLogin } from "./screens/login.js";   // ログイン画面
@@ -68,6 +71,35 @@ const TABS = {   // 下のタブ
   ],
 };
 
+/** 希望だけモードの下のタブ（2026年11月22日） */
+const HOPES_TABS = {   // 希望だけモードのタブ
+  manager: [                                                          // 店長
+    { path: "/hopes", label: "みんなの希望", icon: "hope" },          // 出された希望を見る・印刷する
+    { path: "/kibou", label: "自分の希望", icon: "edit" },            // 店長も自分の希望を出せる
+    { path: "/staff", label: "スタッフ", icon: "store" },             // アカウントを作る（アンケートからまとめて）
+    { path: "/settings", label: "設定", icon: "list" },               // パスワード・ログアウト
+  ],
+  staff: [                                                            // 店員
+    { path: "/kibou", label: "希望を出す", icon: "edit" },            // 入れる日・時間と休み希望を出す
+    { path: "/settings", label: "設定", icon: "list" },               // パスワード・ログアウト
+  ],
+};
+
+/** 希望だけモードで開ける画面（ほかは一時停止） */
+const HOPES_PATHS = ["/login", "/kibou", "/hopes", "/staff", "/settings"];   // 開ける画面
+
+/** はじめに開く画面（ふだんはホーム。希望だけモードでは希望の画面） */
+function homePath() {   // はじめの画面を出す関数
+  if (!CONFIG.HOPES_ONLY) return "/home";   // ふだんはホーム
+  return isManager() ? "/hopes" : "/kibou";   // 店長はみんなの希望、店員は希望を出す
+}
+
+/** 今使うタブ（店長か店員か・希望だけモードか） */
+function currentTabs() {   // タブを出す関数
+  const role = isManager() ? "manager" : "staff";   // 店長か店員か
+  return (CONFIG.HOPES_ONLY ? HOPES_TABS : TABS)[role];   // 希望だけモードならそのタブ
+}
+
 /** 別の画面へ移動する */
 export function go(path) {   // 別の画面へ移動する関数
   if (location.hash === `#${path}`) render();   // 同じ画面でも描き直す
@@ -77,15 +109,17 @@ export function go(path) {   // 別の画面へ移動する関数
 /** 今の URL に合わせて画面を描く */
 export async function render() {   // 今の URL の画面を描く関数
   const app = document.getElementById("app");   // 画面を入れる場所
-  const path = location.hash.replace(/^#/, "") || "/home";   // 今の画面の住所（#のあと）
+  let path = location.hash.replace(/^#/, "") || "/home";   // 今の画面の住所（#のあと）
+  // 希望だけモード：止めている画面（ホームなど）は、希望の画面へ（2026年11月22日）
+  if (CONFIG.HOPES_ONLY && state.user && !HOPES_PATHS.includes(path)) return go(homePath());   // 止めている画面なら移動
 
   // ログインしていなければ、必ずログイン画面へ
   if (!state.user && path !== "/login") return go("/login");   // ログインしていなければログイン画面へ
-  if (state.user && path === "/login") return go("/home");   // ログイン済みならホームへ
+  if (state.user && path === "/login") return go(homePath());   // ログイン済みならはじめの画面へ
 
   const route = ROUTES.find((route) => route.path === path);   // その住所の画面
-  if (!route) return go("/home");   // 表にない住所ならホームへ
-  if (route.who === "manager" && !isManager()) return go("/home");   // 店長だけの画面に店員が来たらホームへ
+  if (!route) return go(homePath());   // 表にない住所ならはじめの画面へ
+  if (route.who === "manager" && !isManager()) return go(homePath());   // 店長だけの画面に店員が来たらはじめの画面へ
 
   renderTabbar(path);   // 下のタブを描く
   window.scrollTo(0, 0);   // 一番上までスクロール
@@ -120,9 +154,9 @@ function viewBanner() {   // 店員の画面の帯を作る関数
 function renderTabbar(path) {   // 下のタブを描く関数
   const bar = document.getElementById("tabbar");   // 下のタブバー
   if (!state.user) { bar.hidden = true; return; }   // ログインしていなければ隠す
-  const tabs = TABS[isManager() ? "manager" : "staff"];   // 店長か店員かで変わるタブ
+  const tabs = currentTabs();   // 店長か店員か（希望だけモードか）で変わるタブ
   // 店舗メニューの中の画面（スタッフの登録・設定・マップ）も「店舗」タブを光らせる
-  const current = ["/staff", "/map", "/stores", "/ai", "/report"].includes(path) || (path === "/help" && isManager()) ? "/store" : path;   // 店舗メニューの中の画面なら「店舗」タブを光らせる
+  const current = !CONFIG.HOPES_ONLY && (["/staff", "/map", "/stores", "/ai", "/report"].includes(path) || (path === "/help" && isManager())) ? "/store" : path;   // 店舗メニューの中の画面なら「店舗」タブを光らせる
   mount(bar, tabs.map((tab) =>   // タブを入れる
     createElement("button", {   // タブのボタン
       class: "tabbar__btn",   // 見た目

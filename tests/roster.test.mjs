@@ -66,9 +66,10 @@ test("列がない時は理由を返す", () => {   // 列なし
 });
 
 test("送る文と SMS・LINE のリンク", () => {   // 送る文
-  const text = inviteText({ name: "テスト", loginId: "105", code: "123456", appUrl: "https://example.com/" });   // 文
-  assert.match(text, /ID：105/);   // ID
-  assert.match(text, /初回コード：123456/);   // コード
+  const text = inviteText({ name: "テスト", appUrl: "https://example.com/" });   // 文（ID＝名前、最初のパスワード＝下4けた）
+  assert.match(text, /名前：テスト/);   // 名前
+  assert.match(text, /電話番号の下4けた/);   // 入り方
+  assert.ok(!/\d{4}/.test(text.replace("https://example.com/", "")), "数字そのものは書かない");   // 下4けたの数字は文に入れない
   assert.ok(smsLink("09012345678", text, true).startsWith("sms:09012345678&body="));   // iPhone
   assert.ok(smsLink("09012345678", text, false).startsWith("sms:09012345678?body="));   // Android
   assert.ok(lineLink(text).startsWith("https://line.me/R/msg/text/?"));   // LINE

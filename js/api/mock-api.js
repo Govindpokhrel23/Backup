@@ -19,6 +19,7 @@ import { checkStoreHours } from "../lib/store-hours.js";   // 営業時間が正
 import { CONFIG } from "../config.js";   // 設定を読む
 import { callsApi } from "./mock-calls.js";   // 人が足りない時の自動連絡
 import { aiApi } from "./mock-ai.js";         // AIの下書き・学び・人の追加
+import { nameKey } from "../lib/roster-csv.js";   // 名前を比べる形にする道具（名前でログイン。2026年11月22日）
 
 // ============================================================
 // ここから下が「画面から呼ぶ関数」
@@ -31,8 +32,9 @@ export const mockApi = {   // テスト版の窓口（Supabase 版と同じ関�
   // ---------- ログイン ----------
 
   /** ID とパスワードでログイン */
-  async login(loginId, password) {   // ログインする関数
+  async login(input, password) {   // ログインする関数（ID の欄は名前でもよい。2026年11月22日）
     const data = load();   // 保存してあるデータを読む
+    const loginId = idOf(data, input);   // 名前なら ID にする
     const user = data.members.find((member) => member.loginId === loginId && member.active);   // そのIDの人（働いている人だけ）
     if (!user || data.passwords[loginId] !== password) {   // いない・パスワードがちがえば
       return fail("IDかパスワードが違います");   // エラー
@@ -59,8 +61,9 @@ export const mockApi = {   // テスト版の窓口（Supabase 版と同じ関�
    * はじめての人：店長からもらった ID と初回コードで、パスワードを決める
    * （本物では Cloudflare Workers が確認する。設計書5章）
    */
-  async activate(loginId, code, password) {   // 初回コードでパスワードを決める関数
+  async activate(input, code, password) {   // 初回コードでパスワードを決める関数（ID の欄は名前でもよい）
     const data = load();   // 保存してあるデータを読む
+    const loginId = idOf(data, input);   // 名前なら ID にする
     const user = data.members.find((member) => member.loginId === loginId);   // そのIDの人
     const codes = data.loginCodes || [];   // 出した初回コードの一覧
     const hit = codes.find((member) => member.loginId === loginId && member.code === code && !member.used);   // 合っていて、まだ使っていないコード
@@ -247,6 +250,20 @@ export const mockApi = {   // テスト版の窓口（Supabase 版と同じ関�
     if (user.account === "none") user.account = "invited";      // アカウントなしの人に、はじめてコードを出した
     save(data);   // 保存
     return reply({ loginId: user.loginId, code });   // IDとコードを返す
+  },
+
+  /** 最初のパスワード（電話番号の下4けた）を決める（店長。2026年11月22日） */
+  async setLoginCode(memberId, code) {   // 最初のパスワードを決める関数
+    const data = load();   // 保存してあるデータを読む
+    requireManager(data);   // 店長でなければ止める
+    if (!/^\d{4}$/.test(String(code))) return fail("最初のパスワードは数字4けたです");   // 4けただけ
+    const user = data.members.find((member) => member.id === memberId);   // その店員
+    if (!user) return fail("店員が見つかりません");   // いなければ止める
+    data.loginCodes = (data.loginCodes || []).filter((loginCode) => loginCode.loginId !== user.loginId);   // 前のコードを消す
+    data.loginCodes.push({ loginId: user.loginId, code: String(code), used: false });   // 4けたを初回コードにする
+    if (user.account === "none") user.account = "invited";   // 招待中にする
+    save(data);   // 保存
+    return reply({ loginId: user.loginId });   // ID を返す
   },
 
   // ---------- 人ごとのルール（店長だけ） ----------
@@ -668,6 +685,18 @@ function copyStoreSettings(data, fromId, toId) {   // 店舗の設定を写す�
 function defaultHours() {   // はじめの営業時間を作る関数
   const hours = { open: 7 * 60, close: 22 * 60 };   // 7:00〜22:00
   return { weekday: { ...hours }, sat: { ...hours }, sun: { ...hours } };   // 平日・土曜・日祝
+}
+
+/**
+ * ID の欄の文字を ID にする（数字ならそのまま、名前なら同じ名前の人の ID。2026年11月22日）
+ * 同じ名前が2人いたら、本物と同じくエラー
+ */
+function idOf(data, input) {   // ID にする関数
+  const text = String(input || "").trim();   // 前後の空白を外す
+  if (/^\d{3,8}$/.test(text)) return text;   // 数字ならそのまま
+  const hits = data.members.filter((member) => member.active && nameKey(member.name) === nameKey(text));   // 同じ名前の人
+  if (hits.length > 1) throw new Error("同じ名前の人がいます。店長に ID（数字）を聞いて、ID で入ってください");   // 2人いたら止める
+  return hits[0]?.loginId || text;   // 1人ならその ID（いなければそのまま＝あとで「違います」になる）
 }
 
 /** 6桁の初回コードを作って保存する */

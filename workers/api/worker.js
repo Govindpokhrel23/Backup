@@ -9,6 +9,8 @@
 //                    （パスワードを忘れた人も同じ。店長が新しい初回コードを出す）
 //   POST /ai       … Gemini を呼ぶ（Gemini の鍵はここにだけ置く）。店長だけ使える
 //   POST /push     … プッシュ通知を送る（2026年11月6日）。ログインした人が、同じ会社の人に送れる
+//   POST /login-id … 名前でログインする時、名前から ID（数字）を出す（2026年11月22日）
+//   POST /set-code … 最初のパスワード（電話番号の下4けた）を初回コードにする。店長だけ（2026年11月22日）
 //
 // Cloudflare に入れる値（Settings → Variables and Secrets）：
 //   SUPABASE_URL          … Supabase の Project URL
@@ -23,9 +25,12 @@
 
 import { sendWebPush } from "./lib/webpush.js";   // 通知を1つ送る道具を読む（暗号の計算は lib/webpush.js）
 import { sendTomorrowReminders } from "./lib/reminder.js";   // 「明日はシフトです」の通知を送る道具を読む（2026年11月22日）
+import { resolveLoginId } from "./lib/name-login.js";   // 名前から ID を出す道具を読む（2026年11月22日）
 
 /** 初回コードを何日使えるか */
 const CODE_DAYS = 7;   // 初回コードは7日まで
+/** 初回コードの形：4けた（電話番号の下4けた。2026年11月22日）か6けた（店長が出すコード） */
+const CODE_PATTERN = /^(\d{4}|\d{6})$/;   // 4けたか6けた
 /** 初回コードを何回まちがえたら使えなくするか（総当たりを防ぐ） */
 const CODE_TRIES = 5;   // まちがいは5回まで
 /** パスワードの一番短い長さ（アプリと同じ） */
@@ -73,7 +78,8 @@ export default {   // Worker の本体
     const path = new URL(request.url).pathname.replace(/\/+$/, "");  // 入口（/activate・/ai）
     // 回数の制限（同じ場所から短い時間にたくさん送られたら止める。2026年11月17日）
     const who = request.headers.get("CF-Connecting-IP") || "unknown";   // 送ってきた場所（IPアドレス）
-    if (!allowed(`${path}:${who}`, path.endsWith("/activate") ? 10 : 60)) return json({ error: "回数が多すぎます。1分ほど待ってからためしてください" }, 429, cors);   // 1分に：初回コードは10回・ほかは60回まで
+    const strict = path.endsWith("/activate") || path.endsWith("/login-id");   // ログイン前に使える入口は、きびしく数える（2026年11月22日：/login-id も）
+    if (!allowed(`${path}:${who}`, strict ? 10 : 60)) return json({ error: "回数が多すぎます。1分ほど待ってからためしてください" }, 429, cors);   // 1分に：初回コードは10回・ほかは60回まで
     let body;                                                         // 送られてきた中身
     try { body = await request.json(); } catch { return json({ error: "中身の形がちがいます" }, 400, cors); }   // 中身を読む（JSON でなければことわる）
 
@@ -81,6 +87,8 @@ export default {   // Worker の本体
       if (path.endsWith("/activate")) return json(await activate(body, env, http), 200, cors);   // /activate：初回コードでパスワードを決める
       if (path.endsWith("/ai")) return await ai(body, request, env, http, cors);   // /ai：Gemini に送る
       if (path.endsWith("/push")) return json(await push(body, request, env, http), 200, cors);   // /push：スマホに通知を送る
+      if (path.endsWith("/login-id")) return json(await loginIdOf(body, env, http), 200, cors);   // /login-id：名前から ID を出す
+      if (path.endsWith("/set-code")) return json(await setCode(body, request, env, http), 200, cors);   // /set-code：最初のパスワードを決める（店長）
       return json({ error: "この住所はありません" }, 404, cors);   // それ以外は「ない」
     } catch (error) {   // エラーの時
       // 自分で決めたエラー（fail で作ったもの）だけ文を返す。予想外のエラーは中身を見せない（2026年11月17日）
@@ -99,10 +107,14 @@ export default {   // Worker の本体
  * @param {{loginId:string, code:string, password:string}} body
  */
 async function activate({ loginId, code, password }, env, http) {   // 初回コードでパスワードを決める関数
-  const id = String(loginId || "").trim();                            // ログインID
-  if (!/^\d{3,8}$/.test(id) || !/^\d{6}$/.test(String(code || ""))) throw fail("IDか初回コードが違います", 400);   // ID とコードの形を調べる
+  if (!CODE_PATTERN.test(String(code || ""))) throw fail("IDか初回コードが違います", 400);   // コードの形を調べる（4けたか6けた）
   if (!password || password.length < PASSWORD_MIN) throw fail(`パスワードは${PASSWORD_MIN}文字以上にしてください`, 400);   // パスワードが短ければことわる
   const db = rest(env, http);                                         // Supabase の表を使う道具
+  // ID の欄は名前でもよい（2026年11月22日）。名前なら、その人の ID（数字）にする
+  const found = await resolveLoginId(loginId, db);                    // ID を探す
+  if (found.duplicate) throw fail("同じ名前の人がいます。店長に ID（数字）を聞いて、ID で入ってください", 409);   // 同じ名前が2人
+  const id = found.loginId;                                           // ログインID（数字）
+  if (!id) throw fail("IDか初回コードが違います", 400);   // 見つからない
 
   // ① 初回コード
   const [row] = await db.get(`login_codes?login_id=eq.${id}&select=*`);   // その人の初回コード
@@ -140,7 +152,43 @@ async function finishActivate(id, password, env, db) {   // パスワードを�
     await db.patch(`members?id=eq.${member.id}`, { auth_id: user.id });   // 店員とつなぐ
   }
   await db.patch(`members?id=eq.${member.id}`, { account: "active" });   // アカウントを使える状態にする
-  return { ok: true };   // 成功（コードはもう使用済みにしてある）
+  return { ok: true, loginId: id };   // 成功（コードはもう使用済みにしてある）。名前で入った時のため、ID も返す
+}
+
+// ------------------------------------------------------------
+// 名前でログイン（/login-id）・最初のパスワード（/set-code）2026年11月22日
+// ------------------------------------------------------------
+
+/**
+ * 名前から ID（数字）を出す（ログインの前に使う）
+ * パスワードはここでは確かめない（確かめるのは Supabase のログイン）。ID は秘密ではない
+ * @param {{name:string}} body 名前（数字でもよい）
+ * @returns {Promise<{loginId:string}>}
+ */
+async function loginIdOf({ name }, env, http) {   // 名前から ID を出す関数
+  const found = await resolveLoginId(name, rest(env, http));   // ID を探す
+  if (found.duplicate) throw fail("同じ名前の人がいます。店長に ID（数字）を聞いて、ID で入ってください", 409);   // 同じ名前が2人
+  if (!found.loginId) throw fail("名前かパスワードが違います", 400);   // 見つからない（いるかいないかは言わない）
+  return { loginId: found.loginId };   // ID を返す
+}
+
+/**
+ * 最初のパスワード（電話番号の下4けた）を、その人の初回コードにする。店長だけ
+ * 使える期限・まちがいの回数は、ふつうの初回コードと同じ（7日・5回）
+ * @param {{memberId:string, code:string}} body だれに・どのコード
+ * @returns {Promise<{loginId:string}>}
+ */
+async function setCode({ memberId, code }, request, env, http) {   // 最初のパスワードを決める関数
+  const boss = await caller(request, env, http);                     // お願いしてきた人
+  if (boss.role !== "manager") throw fail("店長だけが使えます", 403);   // 店長でなければことわる
+  if (!/^\d{4}$/.test(String(code || ""))) throw fail("最初のパスワードは数字4けたです", 400);   // 4けたの数字だけ
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(String(memberId || ""))) throw fail("店員が見つかりません", 400);   // 変な ID はことわる
+  const db = rest(env, http);                                        // Supabase の表を使う道具
+  const [member] = await db.get(`members?id=eq.${memberId}&company_id=eq.${boss.company_id}&select=id,login_id,account`);   // 同じ会社の、その店員
+  if (!member) throw fail("店員が見つかりません", 404);   // いなければことわる
+  await db.upsert("login_codes?on_conflict=login_id", { login_id: member.login_id, code: String(code), used: false, attempts: 0, created_at: new Date().toISOString() });   // 初回コードを入れる（あれば作り直す）
+  if (member.account === "none") await db.patch(`members?id=eq.${member.id}`, { account: "invited" });   // アカウントなしなら「招待中」にする
+  return { loginId: String(member.login_id) };   // ID を返す
 }
 
 // ------------------------------------------------------------
@@ -243,13 +291,15 @@ function rest(env, http) {   // Supabase を管理者として使う道具を作
   /** 返事を確かめて中身を返す */
   const read = async (res, what) => {   // 返事を読む
     if (!res.ok) throw fail(`${what}でエラーがありました（${res.status}）`, 500);   // エラーなら止める
-    return res.status === 204 ? null : res.json();   // 中身がなければ null
+    const text = await res.text();   // 返事の文字（足した時の 201 など、中身が空のこともある。2026年11月22日）
+    return text ? JSON.parse(text) : null;   // 中身がなければ null
   };
   return {   // 使える操作を返す
     get: async (path) => read(await http(`${env.SUPABASE_URL}/rest/v1/${path}`, { headers }), "読み込み"),   // 読む
     patch: async (path, data) => read(await http(`${env.SUPABASE_URL}/rest/v1/${path}`, { method: "PATCH", headers: { ...headers, Prefer: "return=minimal" }, body: JSON.stringify(data) }), "保存"),   // 変える
     patchBack: async (path, data) => (await read(await http(`${env.SUPABASE_URL}/rest/v1/${path}`, { method: "PATCH", headers: { ...headers, Prefer: "return=representation" }, body: JSON.stringify(data) }), "保存")) || [],   // 変えて、変えた行を返す（条件に合う行がなければ空）
     auth: async (path, method, data) => read(await http(`${env.SUPABASE_URL}/auth/v1/${path}`, { method, headers, body: JSON.stringify(data) }), "アカウント作成"),   // ログインの人の管理
+    upsert: async (path, data) => read(await http(`${env.SUPABASE_URL}/rest/v1/${path}`, { method: "POST", headers: { ...headers, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(data) }), "保存"),   // 足す（同じものがあれば書きかえる。2026年11月22日）
     del: async (path) => read(await http(`${env.SUPABASE_URL}/rest/v1/${path}`, { method: "DELETE", headers: { ...headers, Prefer: "return=minimal" } }), "削除"),   // 消す
   };
 }

@@ -14,20 +14,19 @@
  * 送る文を作る
  * @param {object} props
  * @param {string} props.name     名前
- * @param {string} props.loginId  ID
- * @param {string} props.code     初回コード
  * @param {string} props.appUrl   アプリのURL
  * @returns {string} 送る文
  */
-export function inviteText({ name, loginId, code, appUrl }) {   // 送る文を作る関数
+export function inviteText({ name, appUrl }) {   // 送る文を作る関数（2026年11月22日：ID＝名前、最初のパスワード＝電話番号の下4けた）
   return [   // 1行ずつ
     `${name}さん`,   // 名前
-    "コメダのシフトアプリのアカウントを作りました。",   // 説明
+    "コメダのシフト希望アプリのアカウントを作りました。",   // 説明
     `URL：${appUrl}`,   // アプリのURL
-    `ID：${loginId}`,   // ID
-    `初回コード：${code}`,   // 初回コード
-    "ログイン画面の「はじめての方」から入って、自分のパスワードを決めてください。",   // 入り方
-    "※コードは1回だけ・7日間使えます。",   // 注意
+    "①「はじめての方」を押す",   // 入り方①
+    `② 名前：${name}`,   // 名前
+    "③ 最初のパスワード：この電話番号の下4けた",   // 下4けた（数字そのものは書かない）
+    "④ 自分のパスワード（8文字以上）を決める → 次からは名前とそのパスワードで入れます",   // 入り方④
+    "※7日以内に入ってください。",   // 注意
   ].join("\n");   // 改行でつなぐ
 }
 

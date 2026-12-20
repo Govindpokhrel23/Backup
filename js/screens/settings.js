@@ -76,7 +76,7 @@ export async function renderSettings(app) {   // 設定の画面を描く関数
     screenHeader({ title: "設定", sub: `${state.user.name}（ID ${state.user.loginId}）` }),   // 見出し（名前とID）
     createElement("div", { class: "screen-body" },   // 本文
       // 使い方（ヘルプ）の入口（2026年11月15日。店員は「店舗」タブがないので、ここから開く）
-      createElement("button", { class: "btn btn--block", onclick: () => go("/help") }, "📖 使い方（ヘルプ）"),   // ヘルプへ
+      CONFIG.HOPES_ONLY ? null : createElement("button", { class: "btn btn--block", onclick: () => go("/help") }, "📖 使い方（ヘルプ）"),   // ヘルプへ（希望だけモードの間は出さない。2026年11月22日）
       group("このスマホ"),   // 区切り：通知・見る画面
       // 「ホーム画面に追加」のやり方は、ヘルプの「はじめに」に移した（2026年11月15日）
       // 店長の画面／店員の画面の切りかえ（店長・開発者だけ。2026年11月12日）

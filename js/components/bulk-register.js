@@ -9,6 +9,8 @@
 //   ② 確かめる … 1人1行。登録ずみ・2回目の回答・電話番号のまちがい・店舗なし を印で出す。外す人はチェックを外す
 //   ③ 送る     … 登録できた人ごとに「SMSで送る」「LINE」「コピー」。押すと文が入った画面が開く（送信は自分で押す）
 // ・電話番号はアプリに保存しない（この画面の中だけで使う。閉じると消える）
+// ・2026年11月22日：最初のパスワード＝電話番号の下4けた。本人は「名前」と「下4けた」で入って、自分のパスワードを決める
+//   （下4けたが使えるのは7日まで・まちがいは5回まで。店長が出す6けたのコードと同じ決まり）
 // ・立場はみんな「バイト」、できることは 0%。あとで1人ずつ「スタッフの登録・設定」で直す
 // ・読み取りは lib/roster-csv.js、送る文とリンクは lib/invite-message.js
 // ============================================================
@@ -123,12 +125,14 @@ export function bulkRegister({ stores, members, onClose }) {   // まとめて�
   /** 選んだ人をまとめて登録する */
   async function register() {   // 登録する関数
     const chosen = rows.filter((row) => row.include);   // 登録する人
-    const ok = await confirmDialog({ title: `${chosen.length}人のアカウントを作りますか？`, body: "1人ずつ ID と初回コード（7日間）を作ります。", yes: "作る", no: "やめる" });   // 確かめる
+    const ok = await confirmDialog({ title: `${chosen.length}人のアカウントを作りますか？`, body: "ログインは「名前」と「電話番号の下4けた」（7日間）。入ったあと、本人が自分のパスワードを決めます。", yes: "作る", no: "やめる" });   // 確かめる
     if (!ok) return;   // やめた
     step = "working"; progress = 0; results = []; draw();   // 登録中の画面
     for (const row of chosen) {   // 1人ずつ（順番に）
       try {   // 失敗しても次の人へ
-        const { member, code } = await api.createMember({ name: row.name, kind: "baito", everyday: false, skills: { hall: 0, kitchen: 0, open: 0, close: 0 }, stores: row.stores });   // アカウントを作る
+        const { member } = await api.createMember({ name: row.name, kind: "baito", everyday: false, skills: { hall: 0, kitchen: 0, open: 0, close: 0 }, stores: row.stores, account: false });   // 店員を作る（コードはまだ出さない）
+        const code = row.phone.slice(-4);   // 最初のパスワード＝電話番号の下4けた
+        await api.setLoginCode(member.id, code);   // それを初回コードにする
         results.push({ name: member.name, phone: row.phone, phoneOk: row.phoneOk, loginId: member.loginId, code, sent: false });   // 結果
       } catch (error) {   // 失敗した
         results.push({ name: row.name, error: error.message || "登録できませんでした" });   // 失敗の理由
@@ -144,13 +148,13 @@ export function bulkRegister({ stores, members, onClose }) {   // まとめて�
     const failed = results.filter((result) => result.error);   // できなかった人
     return [   // 返す
       createElement("h2", { class: "card__title" }, `${made.length}人のアカウントを作りました`),   // 見出し
-      createElement("div", { class: "bulk__warn" }, "この画面を閉じると、コードはもう出ません。先に全員に送ってください（あとからは1人ずつ「パスワードをリセット」）"),   // 注意
+      createElement("div", { class: "bulk__warn" }, "最初は「名前」と「電話番号の下4けた」で入れます（7日間）。下のボタンで、入り方を送ってください"),   // 注意
       createElement("div", { class: "home-muted" }, `送った ${made.filter((result) => result.sent).length} / ${made.length}人`),   // 送った数
       made.map((result) => sendRow(result)),   // 1人ずつ
       failed.length ? createElement("div", { class: "bulk__warn" }, `できなかった人：${failed.map((result) => `${result.name}（${result.error}）`).join("、")}`) : null,   // 失敗
       createElement("button", { class: "btn", onclick: async () => {   // 閉じる
         const left = made.filter((result) => !result.sent).length;   // まだ送っていない人
-        if (left && !(await confirmDialog({ title: `まだ ${left}人に送っていません`, body: "閉じるとコードはもう出ません。閉じますか？", yes: "閉じる", no: "もどる", warn: true }))) return;   // 確かめる
+        if (left && !(await confirmDialog({ title: `まだ ${left}人に送っていません`, body: "閉じても、本人は「名前」と「電話番号の下4けた」で入れます。閉じますか？", yes: "閉じる", no: "もどる" }))) return;   // 確かめる
         onClose();   // 閉じる
       } }, "閉じる"),
     ];
@@ -163,7 +167,7 @@ export function bulkRegister({ stores, members, onClose }) {   // まとめて�
     return createElement("div", { class: `bulk__row ${result.sent ? "is-sent" : ""}` },   // 行
       createElement("div", null,   // 名前とコード
         createElement("strong", null, result.name), " ",   // 名前
-        createElement("span", { class: "home-muted num" }, `ID ${result.loginId}・コード ${result.code}`),   // ID とコード
+        createElement("span", { class: "home-muted num" }, `最初のパスワード ${result.code}`),   // 最初のパスワード（下4けた）
         result.sent ? createElement("span", { class: "badge badge--ok" }, "送った") : null),   // 送った印
       createElement("div", { class: "chip-row" },   // ボタンの行
         result.phoneOk   // 電話番号が正しい時だけ SMS

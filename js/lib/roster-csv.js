@@ -66,8 +66,8 @@ export function isPhone(digits) {   // 電話番号の形か調べる関数
 /** 名前を比べるための形（空白を外す・全角英数を半角に） */
 export function nameKey(name) {   // 名前を比べる形にする関数
   return String(name || "")   // 文字にする
+    .normalize("NFKC")   // 全角英数・半角カナをそろえる（Worker の workers/api/lib/name-login.js と同じ決まり）
     .replace(/[\s　]/g, "")   // 半角・全角の空白を外す
-    .replace(/[Ａ-Ｚａ-ｚ０-９]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xFEE0))   // 全角英数 → 半角
     .toLowerCase();   // 小文字
 }
 
