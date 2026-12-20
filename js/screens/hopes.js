@@ -15,13 +15,13 @@
 //   （前はシフト作成を開いた時に週ができたが、希望だけモードではシフト作成を開かないので、ここで週を用意する）
 // ============================================================
 
-import { createElement, mount, toast } from "../lib/dom.js";   // 画面の部品の道具を読む
+import { createElement, mount, toast, confirmDialog } from "../lib/dom.js";   // 画面の部品の道具を読む
 import { api } from "../api/index.js";   // データの窓口を読む
 import { state, activeStores, switchStore } from "../store.js";   // アプリの状態・店舗の道具を読む
 import { screenHeader } from "../components/header.js";   // 見出しの部品を読む
 import { hopeList } from "../components/hope-list.js";   // 希望の一覧（1人1行）を読む
 import { paperDay, paperRows } from "../components/paper-day.js";   // 紙のシフト表と同じ1日の枠を読む
-import { printHopes } from "../components/print-week.js";   // 希望を印刷する道具を読む
+import { printHopes, hopesSheet } from "../components/print-week.js";   // 希望を印刷する道具・1週間の絵を読む
 import { STATUS_LABEL, weekShort, datesOf, deadlineLabel, pendingPeriod } from "../lib/period.js";   // 週の道具を読む
 import { today, dayType, toDate, toIso, addDays, mondayOf } from "../lib/date.js";   // 日付の道具を読む
 import { CONFIG } from "../config.js";   // 設定を読む（何か月先まで出せるか）
@@ -43,7 +43,7 @@ export async function renderHopes(app) {   // 希望の画面を描く関数
   let storeHours = null; // この店舗の営業時間
   let period = null;     // 見ている週
   let hopes = [];        // その週の希望
-  let view = readView(); // 見方（"list"＝一覧／"paper"＝日ごと）
+  let view = readView(); // 見方（"list"＝一覧／"paper"＝日ごと／"week"＝1週間。2026年12月20日）
 
   await loadStore();   // 今の店舗を読む
   draw();   // 描く
@@ -92,7 +92,7 @@ export async function renderHopes(app) {   // 希望の画面を描く関数
       createElement("div", { class: "screen-body" },   // 本文
         period ? weekNav() : createElement("div", { class: "card home-muted" }, "まだ週がありません。シフト作成を開くと、受付が始まります"),   // 週がなければ案内
         period ? statusLine() : null,   // 受付の状態・出した人の数
-        period ? (view === "paper" ? paperBody() : hopeList({ dates: datesOf(period), members: shown(), availabilities: hopes, stores: state.stores, storeId: state.storeId, open: true, flat: true })) : null,   // 一覧か、日ごと
+        period ? (view === "week" ? weekBody() : view === "paper" ? paperBody() : hopeList({ dates: datesOf(period), members: shown(), availabilities: hopes, stores: state.stores, storeId: state.storeId, open: true, flat: true })) : null,   // 一覧か、日ごと
       ),
     );
   }
@@ -108,18 +108,53 @@ export async function renderHopes(app) {   // 希望の画面を描く関数
       createElement("button", { class: "btn btn--icon", "aria-label": "次の週", disabled: index >= starts.length - 1, onclick: () => move(1) }, "›"),   // 次の週
       createElement("div", { class: "seg published-seg", role: "group", "aria-label": "見方" },   // 見方の切りかえ
         createElement("button", { class: "seg__btn", "aria-pressed": String(view === "list"), onclick: () => pick("list") }, "一覧"),   // 1人1行
-        createElement("button", { class: "seg__btn", "aria-pressed": String(view === "paper"), onclick: () => pick("paper") }, "日ごと")));   // 紙の形
+        createElement("button", { class: "seg__btn", "aria-pressed": String(view === "paper"), onclick: () => pick("paper") }, "日ごと"),   // 紙の形（1日ずつ）
+        createElement("button", { class: "seg__btn", "aria-pressed": String(view === "week"), onclick: () => pick("week") }, "1週間")));   // 紙の形（1週間を1画面。2026年12月20日）
   }
 
-  /** 受付の状態・締切・印刷（出した人の数は、下の一覧の見出しに出る） */
+  /** 受付の状態・締切・受付を止める／再開・印刷（出した人の数は、下の一覧の見出しに出る） */
   function statusLine() {   // 状態の行を作る関数
     return createElement("div", { class: "hope-status" },   // 1行
       createElement("span", { class: `badge ${period.status === "open" ? "badge--hall" : period.status === "closed" ? "badge--warn" : ""}` }, STATUS_LABEL[period.status]),   // 受付中・締切など（ホームと同じ色）
       createElement("span", { class: "home-muted" }, `締切 ${deadlineLabel(period)}`),   // 締切
+      stopButton(),   // 受付を止める・再開（2026年12月20日）
       createElement("button", { class: "btn btn--small", onclick: () => printHopes({   // 印刷
-        storeName: state.stores.find((store) => store.id === state.storeId)?.name || "",   // 店舗の名前
-        dates: datesOf(period), members: shown(), availabilities: hopes, hoursOf, storeId: state.storeId,   // 7日・出す人・希望・営業時間・店舗（並び順）
+        ...sheetProps(),   // 店舗・7日・出す人・希望・営業時間
       }) }, "印刷"));   // ボタンの文字
+  }
+
+  /** 印刷・1週間の絵に渡すもの */
+  function sheetProps() {   // 中身を作る関数
+    return {   // 返す
+      storeName: state.stores.find((store) => store.id === state.storeId)?.name || "",   // 店舗の名前
+      dates: datesOf(period), members: shown(), availabilities: hopes, hoursOf, storeId: state.storeId,   // 7日・出す人・希望・営業時間・店舗（並び順）
+    };
+  }
+
+  /**
+   * 受付を止める・再開するボタン（店長。この店舗のこの週。2026年12月20日）
+   * 止めると、この店舗がメインのスタッフはこの週の希望を出せない・直せない（もう出した希望は消えない）
+   */
+  function stopButton() {   // ボタンを作る関数
+    if (period.status === "published") return null;   // 公開した週は出さない
+    const open = period.status === "open";   // 受付中か
+    return createElement("button", { class: `btn btn--small ${open ? "btn--danger" : ""}`, onclick: async () => {   // 押した時
+      const ok = await confirmDialog({ title: open ? "この週の受付を止めますか？" : "この週の受付を再開しますか？", body: open ? `${weekShort(period)}・${state.stores.find((store) => store.id === state.storeId)?.name || ""}。止めると、スタッフは希望を出せなくなります（出した希望は残ります）` : "スタッフがまた希望を出せるようになります（締切の日をすぎていれば出せません）", yes: open ? "止める" : "再開する", no: "やめる", warn: open });   // 確かめる
+      if (!ok) return;   // やめた
+      try {   // 失敗したら知らせる
+        await api.setPeriodStatus(period.id, open ? "closed" : "open");   // 状態を変える
+        period = { ...period, status: open ? "closed" : "open" };   // 画面の中も変える
+        periods = periods.map((each) => (each.id === period.id ? period : each));   // 一覧も
+        toast(open ? "受付を止めました" : "受付を再開しました");   // お知らせ
+        draw();   // 描きなおす
+      } catch (error) { toast(error.message); }   // 理由
+    } }, open ? "受付を止める" : "受付を再開");   // ボタンの文字
+  }
+
+  /** 1週間：紙の週間表と同じ形を1画面に（2列×4段。指で大きくできる。2026年12月20日） */
+  function weekBody() {   // 1週間の見方を作る関数
+    return createElement("div", { class: "card card--tight paper-sheet-card" },   // カード
+      hopesSheet({ ...sheetProps(), color: true }, 2));   // 1週間の絵（色つき）
   }
 
   /** 日ごと：紙のシフト表と同じ1日の枠を7つ（出していない人は空欄） */
@@ -149,7 +184,7 @@ function upcomingStarts() {   // 来週からの月曜日を出す関数
 
 /** 見方を読む（はじめは一覧） */
 function readView() {   // 見方を読む関数
-  try { return localStorage.getItem(VIEW_KEY) === "paper" ? "paper" : "list"; } catch { return "list"; }   // 読めない時は一覧
+  try { const saved = localStorage.getItem(VIEW_KEY); return ["paper", "week"].includes(saved) ? saved : "list"; } catch { return "list"; }   // 読めない時は一覧
 }
 
 /** 見方を覚える */

@@ -16,6 +16,7 @@
 import { createElement, mount } from "../lib/dom.js";   // 画面の部品の道具を読む
 import { toDate } from "../lib/date.js";   // 日付の道具を読む
 import { paperDay, paperRows, svg } from "./paper-day.js";   // 紙と同じ1日の枠をかく道具を読む（2026年11月22日：画面と共通にした）
+import { paperSheet, shareSheet, isStandalone } from "./paper-sheet.js";   // 1週間の絵・共有（2026年12月20日）
 
 /** 1つの枠の大きさ（mm。A4横の 277×190mm に 4×2 で入る大きさ） */
 const BOX_W = 67;       // 枠の横
@@ -67,8 +68,8 @@ export function printWeek(props) {   // 週のシフト表を印刷する関数
   window.print();   // 印刷の画面を開く
 }
 
-/** 希望の記号の説明の枠（希望の印刷の8つ目。2026年11月22日） */
-function hopeKeyBox() {   // 記号の説明の枠を作る関数
+/** 希望の記号の説明の枠（希望の印刷の8つ目。2026年11月22日）。1週間の絵でも使う */
+export function hopeKeyBox() {   // 記号の説明の枠を作る関数
   const root = svg("svg", { viewBox: `0 0 ${BOX_W} ${BOX_H}`, width: `${BOX_W}mm`, height: `${BOX_H}mm`, class: "paper-box" });   // 枠の絵
   root.append(svg("rect", { x: 0.2, y: 0.2, width: BOX_W - 0.4, height: BOX_H - 0.4, fill: "#fff", stroke: "#000", "stroke-width": 0.4 }));   // 外の枠
   root.append(svg("text", { x: BOX_W / 2, y: 5, "font-size": 2.8, "font-weight": 700, "text-anchor": "middle" }, "記 号 の 説 明"));   // 見出し
@@ -98,6 +99,8 @@ function hopeKeyBox() {   // 記号の説明の枠を作る関数
  * @param {(date:string)=>object|null} [props.hoursOf] その日の営業時間（「いつでもOK」の線のはば）
  */
 export function printHopes(props) {   // 希望を印刷する関数
+  // ホーム画面のアプリ（iPhone）では印刷の画面が出ないことがあるので、絵にして共有に出す（2026年12月20日）
+  if (isStandalone()) return shareSheet(hopesSheet(props, 4), `希望シフト_${props.storeName || "店舗"}_${props.dates[0]}.png`);   // 共有（プリント・保存）
   let area = document.getElementById("print-area");   // 印刷用の入れ物（なければ作る）
   if (!area) {   // まだなければ
     area = createElement("div", { id: "print-area" });   // 作る
@@ -111,9 +114,28 @@ export function printHopes(props) {   // 希望を印刷する関数
         createElement("span", { class: "paper__title" }, `コメダ珈琲　${props.storeName || ""}　希望シフト表　-${year}年-`),   // タイトル
         createElement("span", { class: "paper__company" }, "株式会社 21 CAFE")),   // 会社の名前
       createElement("div", { class: "paper__grid" },   // 8つの枠（4×2）
-        props.dates.map((date) => paperDay({ date, rows, split, work: [], hopes: props.availabilities, hoursOf: props.hoursOf, width: BOX_W, height: BOX_H, mm: true, total: false, storeId: props.storeId })),   // 7日（白黒）
-        hopeKeyBox()),   // 記号の説明
+        hopeBoxes(props, rows, split)),   // 7日（白黒）＋記号の説明
     ),
   );
   window.print();   // 印刷の画面を開く
+}
+
+/** 希望の7日の枠＋記号の説明の枠を作る（印刷と1週間の絵で同じもの） */
+function hopeBoxes(props, rows, split) {   // 枠を作る関数
+  return [   // 8つ
+    ...props.dates.map((date) => paperDay({ date, rows, split, work: [], hopes: props.availabilities, hoursOf: props.hoursOf, width: BOX_W, height: BOX_H, mm: true, total: false, storeId: props.storeId, color: props.color })),   // 7日
+    hopeKeyBox(),   // 記号の説明
+  ];
+}
+
+/**
+ * 希望の1週間を1枚の絵にする（画面の「1週間」・iPhone の共有。2026年12月20日）
+ * @param {object} props printHopes と同じ（color: true なら色つき）
+ * @param {number} cols 横に何列（画面＝2、共有の絵＝4）
+ * @returns {SVGElement}
+ */
+export function hopesSheet(props, cols = 4) {   // 1週間の絵を作る関数
+  const { rows, split } = paperRows(props.members, props.storeId);   // 並び
+  const year = toDate(props.dates[0]).getFullYear();   // 年
+  return paperSheet({ title: `コメダ珈琲　${props.storeName || ""}　希望シフト表　-${year}年-`, boxes: hopeBoxes(props, rows, split), cols });   // 絵
 }

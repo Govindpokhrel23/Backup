@@ -97,3 +97,7 @@
 .paper-key--hope { background: #2F8F5B; }   /* 希望の時間指定（緑） */
 .hope-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }   /* 希望の画面：受付の状態・締切・提出・印刷の行 */
 .hope-status .btn { margin-left: auto; }   /* 印刷は右に */
+/* 希望の「1週間」（2026年12月20日。components/paper-sheet.js） */
+.paper-sheet-card { padding: 6px !important; }   /* 絵のまわりを少しだけ */
+.paper-sheet { display: block; width: 100%; height: auto; }   /* 横いっぱい（指で大きくできる） */
+.hope-status .btn--danger { margin-left: 0; }   /* 受付を止めるボタン（印刷は右） */
