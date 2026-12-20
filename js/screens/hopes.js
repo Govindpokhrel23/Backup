@@ -11,6 +11,8 @@
 //     日ごと   … 紙のシフト表と同じ「1日の枠」を7つ（components/paper-day.js）。出していない人は空欄
 // ・「印刷」で、紙の形（A4横・1枚）に印刷できる（components/print-week.js の printHopes）
 // ・名前の並びはシフトの表と同じ（いつも同じ順番）
+// ・2026年11月22日：はじめは「来週」（スタッフが今出している週）。2か月先まで動かせる
+//   （前はシフト作成を開いた時に週ができたが、希望だけモードではシフト作成を開かないので、ここで週を用意する）
 // ============================================================
 
 import { createElement, mount, toast } from "../lib/dom.js";   // 画面の部品の道具を読む
@@ -21,7 +23,8 @@ import { hopeList } from "../components/hope-list.js";   // 希望の一覧（1�
 import { paperDay, paperRows } from "../components/paper-day.js";   // 紙のシフト表と同じ1日の枠を読む
 import { printHopes } from "../components/print-week.js";   // 希望を印刷する道具を読む
 import { STATUS_LABEL, weekShort, datesOf, deadlineLabel, pendingPeriod } from "../lib/period.js";   // 週の道具を読む
-import { today, dayType } from "../lib/date.js";   // 日付の道具を読む
+import { today, dayType, toDate, toIso, addDays, mondayOf } from "../lib/date.js";   // 日付の道具を読む
+import { CONFIG } from "../config.js";   // 設定を読む（何か月先まで出せるか）
 import { hoursOn } from "../lib/store-hours.js";   // その日の営業時間の道具を読む
 
 /** 見方を覚える名前（このスマホに） */
@@ -33,7 +36,8 @@ const VIEW_KEY = "shiftapp-hopes-view";   // 「一覧」か「日ごと」か
  */
 export async function renderHopes(app) {   // 希望の画面を描く関数
   const holidays = await api.listHolidays();   // 祝日
-  let periods = [];      // この店舗の週
+  let periods = [];      // この店舗の週（もうある週）
+  let starts = [];       // 動かせる週の月曜日（もうある週 ＋ 来週〜2か月先）
   let members = [];      // この店舗で働ける人
   let storeHours = null; // この店舗の営業時間
   let period = null;     // 見ている週
@@ -49,13 +53,17 @@ export async function renderHopes(app) {   // 希望の画面を描く関数
     periods = [...allPeriods].sort((first, second) => first.weekStart.localeCompare(second.weekStart));   // 古い順
     members = allMembers.filter((member) => member.active && !member.developer);   // 休止中・開発者はのぞく
     storeHours = hours;   // 営業時間
-    await loadWeek(pendingPeriod(periods) || periods[periods.length - 1] || null);   // まだできていない週か、いちばん新しい週
+    const next = upcomingStarts();   // 来週〜2か月先の月曜日（希望入力と同じ週）
+    starts = [...new Set([...periods.map((eachPeriod) => eachPeriod.weekStart), ...next])].sort();   // もうある週と合わせて古い順
+    await loadWeek(next[0] || pendingPeriod(periods)?.weekStart || starts[starts.length - 1] || null);   // はじめは来週
   }
 
-  /** 週の希望を読む */
-  async function loadWeek(target) {   // 週を読む関数
-    period = target;   // 見ている週
-    hopes = target ? await api.listAvailabilities(target.id) : [];   // その週の希望
+  /** 週の希望を読む（その週がまだなければ作る＝受付中） */
+  async function loadWeek(weekStart) {   // 週を読む関数
+    if (!weekStart) { period = null; hopes = []; return; }   // 週がなければ空
+    period = periods.find((eachPeriod) => eachPeriod.weekStart === weekStart) || await api.ensurePeriod(weekStart);   // もうある週か、新しく作った週
+    if (!periods.some((eachPeriod) => eachPeriod.id === period.id)) periods.push(period);   // 作ったら覚えておく
+    hopes = await api.listAvailabilities(period.id);   // その週の希望
   }
 
   /** その日の営業時間（「いつでもOK」の線のはば） */
@@ -85,13 +93,13 @@ export async function renderHopes(app) {   // 希望の画面を描く関数
 
   /** ‹ 週 › と、見方の切りかえ・印刷 */
   function weekNav() {   // 週を動かすボタンを作る関数
-    const index = periods.findIndex((eachPeriod) => eachPeriod.id === period.id);   // 今の週の位置
-    const move = async (step) => { await loadWeek(periods[index + step]); draw(); };   // 週を動かす
+    const index = starts.indexOf(period.weekStart);   // 今の週の位置
+    const move = async (step) => { await loadWeek(starts[index + step]); draw(); };   // 週を動かす
     const pick = (next) => { view = next; saveView(next); draw(); };   // 見方を変える
     return createElement("div", { class: "week-nav" },   // 1行
       createElement("button", { class: "btn btn--icon", "aria-label": "前の週", disabled: index <= 0, onclick: () => move(-1) }, "‹"),   // 前の週
       createElement("strong", { class: "week-nav__label" }, weekShort(period)),   // 今の週
-      createElement("button", { class: "btn btn--icon", "aria-label": "次の週", disabled: index >= periods.length - 1, onclick: () => move(1) }, "›"),   // 次の週
+      createElement("button", { class: "btn btn--icon", "aria-label": "次の週", disabled: index >= starts.length - 1, onclick: () => move(1) }, "›"),   // 次の週
       createElement("div", { class: "seg published-seg", role: "group", "aria-label": "見方" },   // 見方の切りかえ
         createElement("button", { class: "seg__btn", "aria-pressed": String(view === "list"), onclick: () => pick("list") }, "一覧"),   // 1人1行
         createElement("button", { class: "seg__btn", "aria-pressed": String(view === "paper"), onclick: () => pick("paper") }, "日ごと")));   // 紙の形
@@ -121,6 +129,16 @@ export async function renderHopes(app) {   // 希望の画面を描く関数
         paperDay({ date, rows, split, work: [], hopes, color: true, width: 64, rowH: 4.2, font: 2.4, total: false, hoursOf }))),   // 1日の枠（希望）
     );
   }
+}
+
+/** 来週〜何か月先までの月曜日（希望入力の画面と同じ週。2026年11月22日） */
+function upcomingStarts() {   // 来週からの月曜日を出す関数
+  const limitDate = toDate(today());   // 今日
+  limitDate.setMonth(limitDate.getMonth() + (CONFIG.MONTHS_AHEAD || 2));   // 何か月先まで
+  const limit = toIso(limitDate);   // 最後の日
+  const list = [];   // 月曜日
+  for (let monday = addDays(mondayOf(today()), 7); monday <= limit; monday = addDays(monday, 7)) list.push(monday);   // 来週から毎週
+  return list;   // 返す
 }
 
 /** 見方を読む（はじめは一覧） */
