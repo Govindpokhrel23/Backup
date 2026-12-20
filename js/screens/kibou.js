@@ -24,10 +24,13 @@ import { CONFIG } from "../config.js";   // 設定を読む
 import { go } from "../router.js";   // 画面を移動する道具を読む
 import { screenHeader } from "../components/header.js";   // 見出しの部品を読む
 import { label, shortLabel, weekdayNum, weekDates, mondayOf, addDays, today, toDate, toIso } from "../lib/date.js";   // 日付の道具を読む
-import { range, timeOptions } from "../lib/time.js";   // 時間の道具を読む
+import { range, hourOptions, snapToOption } from "../lib/time.js";   // 時間の道具を読む（2026年11月22日：希望は1時間ごと）
 
 /** 何か月先まで入れられるか */
 const MONTHS_AHEAD = CONFIG.MONTHS_AHEAD;   // 何か月先まで出せるか
+
+/** 希望で選べる時刻：1時間ごと（7:00〜22:00）。立ち上げの 6:30 だけは入れる（2026年11月22日） */
+const HOPE_TIMES = hourOptions(7 * 60, 22 * 60, [6 * 60 + 30]);   // 選べる時刻
 
 /** 希望入力の画面を描く */
 export async function renderKibou(app) {   // 希望入力の画面を描く関数
@@ -176,11 +179,15 @@ export async function renderKibou(app) {   // 希望入力の画面を描く関�
 
   /** 時間指定の「から〜まで」 */
   function timeRange(day) {   // 時間の欄を作る関数
+    // 前に15分ごとで入れた希望は、1時間ごとにそろえる（から＝遅い方、まで＝早い方。入れる時間が広がらないように）
+    day.from = snapToOption(day.from, HOPE_TIMES, "up");   // から
+    day.to = snapToOption(day.to, HOPE_TIMES, "down");   // まで
+    if (day.to <= day.from) day.to = Math.min(day.from + 60, HOPE_TIMES[HOPE_TIMES.length - 1].value);   // まで が から より前なら、1時間あとにする
     /** 時刻を選ぶセレクト */
     const sel = (value, onChange, aria) => createElement("select", {   // 時間を選ぶ欄を作る
       class: "select num", "aria-label": aria,   // 見た目
       onchange: (event) => { onChange(Number(event.target.value)); weeks[current].touched = true; weeks[current].prefilled = false; draw(); },   // 選んだら変えて描きなおす
-    }, timeOptions().map((timeOption) => createElement("option", { value: timeOption.value, selected: timeOption.value === value }, timeOption.label)));   // 15分ごとの時間
+    }, HOPE_TIMES.map((timeOption) => createElement("option", { value: timeOption.value, selected: timeOption.value === value }, timeOption.label)));   // 1時間ごとの時間（立ち上げ 6:30 だけ例外）
     return createElement("div", { class: "time-range" },   // 時間の行
       sel(day.from, (value) => { day.from = value; }, "から"),   // から
       "〜",   // 〜

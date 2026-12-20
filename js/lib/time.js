@@ -59,3 +59,30 @@ export function timeOptions(from = 420, to = 1320) {   // 時間を選ぶリス�
   for (let minutes = from; minutes <= to; minutes += STEP) list.push({ value: minutes, label: fmt(minutes) });   // 15分ごとに1つ足す
   return list;   // できたリストを返す
 }
+
+/**
+ * 1時間ごとの時刻の一覧（希望入力。2026年11月22日）
+ * 立ち上げの時刻（例 6:30）だけは、1時間ごとでなくても入れる
+ * @param {number} [from] はじめ（分。7:00＝420）
+ * @param {number} [to]   おわり（分。22:00＝1320）
+ * @param {number[]} [extra] 1時間ごとのほかに足す時刻（立ち上げ 6:30 など）
+ * @returns {{value:number,label:string}[]}
+ */
+export function hourOptions(from = 420, to = 1320, extra = []) {   // 1時間ごとのリストを作る関数
+  const values = new Set(extra.filter((minutes) => minutes >= 0 && minutes <= 1440));   // 足す時刻
+  for (let minutes = Math.ceil(from / 60) * 60; minutes <= to; minutes += 60) values.add(minutes);   // 1時間ごとに足す
+  return [...values].sort((first, second) => first - second).map((minutes) => ({ value: minutes, label: fmt(minutes) }));   // 早い順
+}
+
+/**
+ * 時刻を、一覧の中のいちばん近い時刻にそろえる（前に15分ごとで保存した希望を、1時間ごとに直す）
+ * @param {number} minutes 時刻（分）
+ * @param {{value:number}[]} options 選べる時刻
+ * @param {"up"|"down"} how 上（遅い方）にそろえるか、下（早い方）か
+ */
+export function snapToOption(minutes, options, how) {   // 一覧の時刻にそろえる関数
+  const values = options.map((option) => option.value);   // 選べる時刻
+  if (values.includes(minutes)) return minutes;   // もう入っていれば、そのまま
+  if (how === "up") return values.find((value) => value >= minutes) ?? values[values.length - 1];   // 上：同じか遅い、いちばん早い時刻
+  return [...values].reverse().find((value) => value <= minutes) ?? values[0];   // 下：同じか早い、いちばん遅い時刻
+}

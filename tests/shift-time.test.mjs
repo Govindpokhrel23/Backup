@@ -35,3 +35,23 @@ test("一覧：立ち上げ以外に分のある勤務はなくなる。固定�
   ], () => hours, clampBreak);   // そろえる
   assert.deepEqual(rows.map((row) => [row.memberId, row.from, row.to]), [["a", at("6:30"), at("15:30")], ["b", at("10:00"), at("17:00")], ["d", at("9:30"), at("12:30")]]);   // 結果
 });
+
+// ------------------------------------------------------------
+// 希望入力の時刻：1時間ごと（2026年11月22日）
+// ------------------------------------------------------------
+import { hourOptions, snapToOption } from "../js/lib/time.js";   // 1時間ごとの道具
+
+test("希望の時刻は1時間ごと。立ち上げの 6:30 だけ例外", () => {   // テスト：1時間ごと
+  const list = hourOptions(7 * 60, 22 * 60, [6 * 60 + 30]);   // 一覧
+  assert.equal(list[0].label, "6:30");   // 立ち上げ
+  assert.equal(list[1].label, "7:00");   // 7時
+  assert.ok(list.slice(1).every((option) => option.value % 60 === 0));   // ほかは全部ちょうどの時間
+  assert.equal(list[list.length - 1].label, "22:00");   // 22時まで
+});
+
+test("前に15分ごとで入れた希望は、1時間ごとにそろえる", () => {   // テスト：そろえる
+  const list = hourOptions(7 * 60, 22 * 60, [6 * 60 + 30]);   // 一覧
+  assert.equal(snapToOption(9 * 60 + 15, list, "up"), 10 * 60);   // から 9:15 → 10:00
+  assert.equal(snapToOption(15 * 60 + 45, list, "down"), 15 * 60);   // まで 15:45 → 15:00
+  assert.equal(snapToOption(6 * 60 + 30, list, "up"), 6 * 60 + 30);   // 6:30 はそのまま
+});
