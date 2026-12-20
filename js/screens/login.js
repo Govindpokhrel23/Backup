@@ -48,7 +48,7 @@ export async function renderLogin(app) {   // ログイン画面を描く関数
         if (FIRST_CODE.test(password)) {   // 初回パスワードの形なら
           try {   // 確かめる
             const checked = await api.checkFirstCode(name, password);   // 正しいか確かめる（まだ使用済みにしない）
-            first = { id: checked.loginId || name, code: password, userId: checked.userId || "" };   // 覚えておく（店長が先に決めた ID も）
+            first = { id: checked.loginId || name, code: password, userId: checked.userId || "", name: checked.name || "" };   // 覚えておく（店長が先に決めた ID・名前も）
             mode = "newpw";   // 新しいパスワードを決める画面へ
             draw();   // 描きなおす
             return;   // ここまで
@@ -76,6 +76,7 @@ export async function renderLogin(app) {   // ログイン画面を描く関数
 
     // ---------- 新しいパスワードを決める（初回パスワードが正しかった時） ----------
     const newPasswordForm = () => {   // 新しいパスワードの入力を作る
+      const myName = createElement("input", { class: "input", autocomplete: "name", value: first?.name || "", placeholder: "例：山田 花子" });   // 名前の欄（2026年12月20日：直せる）
       const userId = createElement("input", { class: "input", autocomplete: "username", autocapitalize: "none", spellcheck: "false", inputmode: "email", placeholder: "例：hanako22", value: first?.userId || "" });   // 自分の ID の欄（店長が先に決めた ID が入っている。変えてもよい）
       const pw1 = createElement("input", { class: "input", type: "password", autocomplete: "new-password" });   // 新しいパスワードの欄
       const pw2 = createElement("input", { class: "input", type: "password", autocomplete: "new-password" });   // もう一度入れる欄
@@ -83,19 +84,21 @@ export async function renderLogin(app) {   // ログイン画面を描く関数
       const submit = async (event) => {   // ボタンを押した時
         event.preventDefault();   // ページが読みなおされないように
         error.hidden = true;   // エラーの文を隠す
+        if (!myName.value.trim()) { showError("名前を入れてください"); return; }   // 名前がない
         if (!isUserId(userId.value)) { showError("ID は半角の英字・数字で3〜20文字（英字を1つ以上）にしてください"); return; }   // ID の形
         if (pw1.value.length < CONFIG.PASSWORD_MIN) { showError(`パスワードは${CONFIG.PASSWORD_MIN}文字以上にしてください`); return; }   // 短すぎる
         if (pw1.value !== pw2.value) { showError("パスワードが2回とも同じになっていません"); return; }   // 2回がちがう
         try {   // 失敗しても止まらないように
-          await finish(await api.activate(first.id, first.code, pw1.value, normalizeUserId(userId.value)));   // ID とパスワードを決めてログイン（初回パスワードは使用済みになる）
+          await finish(await api.activate(first.id, first.code, pw1.value, normalizeUserId(userId.value), myName.value.trim()));   // 名前・ID・パスワードを決めてログイン（初回パスワードは使用済みになる）
           first = null;   // 忘れる
         } catch (err) {   // 失敗した時
           showError(err.message);   // エラーを出す
         }
       };
       return createElement("form", { class: "card", onsubmit: submit },   // 入力の入れ物
-        createElement("h2", { class: "card__title" }, "自分の ID と新しいパスワードを決めてください"),   // 見出し
+        createElement("h2", { class: "card__title" }, "名前・ID・新しいパスワードを決めてください"),   // 見出し
         createElement("p", { style: { margin: 0, fontSize: "14px" } }, `次からは、この ID（名前でもよい）とパスワードで入ります。最初のパスワードはもう使えなくなります。`),   // 説明
+        createElement("label", { class: "field" }, "名前（苗字 名前。まちがっていたら直す。あとからも設定で変えられる）", myName),   // 名前の欄
         createElement("label", { class: "field" }, "自分の ID（半角の英字・数字 3〜20文字。このままでも、変えてもよい）", userId),   // ID の欄
         createElement("label", { class: "field" }, `新しいパスワード（${CONFIG.PASSWORD_MIN}文字以上）`, pw1),   // 新しいパスワードの欄
         createElement("label", { class: "field" }, "もう一度", pw2),   // 確認の欄

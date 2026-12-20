@@ -66,6 +66,27 @@ function viewCard() {   // 見る画面のカードを作る関数
   );
 }
 
+/**
+ * 自分の名前のカード（いつでも自分で変えられる。2026年12月20日）
+ * ・アプリに出る名前（苗字 名前）。名前でもログインできるので、ほかの人と同じ名前にはできない
+ * ・シフトの表に出る名前（苗字・ニックネーム）は店長が決める
+ */
+function nameCard(app) {   // 名前のカードを作る関数
+  const input = createElement("input", { class: "input", autocomplete: "name", value: state.user.name || "", placeholder: "例：山田 花子" });   // 名前の欄
+  return createElement("section", { class: "card" },   // カード
+    createElement("h2", { class: "card__title" }, "自分の名前"),   // 見出し
+    createElement("div", { class: "home-muted" }, `苗字 名前（例：山田 花子）。ログインの ID：${state.user.loginName || state.user.loginId}`),   // 説明
+    input,   // 欄
+    createElement("button", { class: "btn btn--primary", onclick: async () => {   // 保存
+      try {   // 失敗したら知らせる
+        const { name } = await api.setMyName(input.value);   // 変える
+        state.user = { ...state.user, name };   // アプリの中の自分も変える（右上の丸も）
+        toast("名前を変えました");   // お知らせ
+        await renderSettings(app);   // 描きなおす
+      } catch (error) { toast(error.message); }   // 理由
+    } }, "名前を保存"));   // ボタンの文字
+}
+
 /** 設定の区切りの見出し（種類ごとにまとめる。2026年11月17日） */
 function group(title) {   // 区切りの見出しを作る関数
   return createElement("h2", { class: "settings-group" }, title);   // 小さい見出し
@@ -73,7 +94,7 @@ function group(title) {   // 区切りの見出しを作る関数
 
 export async function renderSettings(app) {   // 設定の画面を描く関数
   mount(app,   // 画面に入れる
-    screenHeader({ title: "設定", sub: `${state.user.name}（ID ${state.user.loginId}）` }),   // 見出し（名前とID）
+    screenHeader({ title: "設定", sub: `${state.user.name}（ID ${state.user.loginName || state.user.loginId}）` }),   // 見出し（名前と ID）
     createElement("div", { class: "screen-body" },   // 本文
       // 使い方（ヘルプ）の入口（2026年11月15日。店員は「店舗」タブがないので、ここから開く）
       CONFIG.HOPES_ONLY ? null : createElement("button", { class: "btn btn--block", onclick: () => go("/help") }, "📖 使い方（ヘルプ）"),   // ヘルプへ（希望だけモードの間は出さない。2026年11月22日）
@@ -98,7 +119,8 @@ export async function renderSettings(app) {   // 設定の画面を描く関数
               } catch (error) { toast(error.message); }   // 失敗したら理由を出す
             } }, "バックアップを保存する"))   // ボタンの文字
         : null,   // 店員には出さない
-      group("アカウント"),   // 区切り：ログアウト
+      group("アカウント"),   // 区切り：名前・ログアウト
+      nameCard(app),   // 自分の名前（いつでも変えられる。2026年12月20日）
       createElement("button", {   // ログアウトのボタン
         class: "btn btn--block",   // 見た目
         onclick: async () => { await api.logout(); clearLocalData(); state.user = null; go("/login"); },   // ログアウトして、このスマホに残したシフトなどを消して、ログイン画面へ

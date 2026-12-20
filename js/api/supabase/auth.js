@@ -60,6 +60,16 @@ export const authApi = {   // ログインの窓口
    * 正しければ、ログイン画面が「新しいパスワードを決めてください」に変わる。まだ使用済みにはしない
    * @returns {Promise<{loginId:string}>}
    */
+  /**
+   * 自分の名前を変える（いつでも。Worker の /set-name が本人の行だけ変える。2026年12月20日）
+   * @returns {Promise<{name:string}>}
+   */
+  async setMyName(name) {   // 自分の名前を変える関数
+    const done = await callWorker("/set-name", { name: String(name || "").trim() }, { withLogin: true });   // Worker に頼む
+    await me(true);   // 自分の情報を読みなおす
+    return done;   // 新しい名前
+  },
+
   async checkFirstCode(loginId, code) {   // 初回パスワードを確かめる関数
     return callWorker("/activate", { loginId: String(loginId).trim(), code: String(code).trim(), check: true });   // Worker に確かめてもらう
   },
@@ -68,10 +78,10 @@ export const authApi = {   // ログインの窓口
    * はじめての人：店長からもらった ID と初回コードで、パスワードを決める
    * Worker の /activate が確かめて、ログインの人を作る → そのままログイン
    */
-  async activate(loginId, code, password, userId = "") {   // 初回コードでパスワードを決める関数（userId＝自分で決める ID。2026年12月20日）
+  async activate(loginId, code, password, userId = "", name = "") {   // 初回コードでパスワードを決める関数（userId＝自分で決める ID。2026年12月20日）
     if (!password || password.length < CONFIG.PASSWORD_MIN) throw new Error(`パスワードは${CONFIG.PASSWORD_MIN}文字以上にしてください`);   // パスワードが短すぎたら止める
     // ID の欄は名前でもよい（Worker が名前から ID を出して確かめる。2026年11月22日）
-    const done = await callWorker("/activate", { loginId: String(loginId).trim(), code: String(code).trim(), password, userId: String(userId || "").trim() });   // 初回コードを確かめてパスワード（と自分の ID）を決める
+    const done = await callWorker("/activate", { loginId: String(loginId).trim(), code: String(code).trim(), password, userId: String(userId || "").trim(), name: String(name || "").trim() });   // 初回コードを確かめてパスワード（と自分の ID）を決める
     return authApi.login(done.loginId || loginId, password);   // そのままログインする（Worker が返した ID で）
   },
 };

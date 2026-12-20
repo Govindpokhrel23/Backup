@@ -244,3 +244,25 @@ test("自分の ID：ほかの人が使っている ID はことわり、コー�
   assert.equal(res.status, 409);   // ことわる
   assert.ok(!base.calls.some((call) => call.body?.used === true), "コードは使わない");   // もう一度ためせる
 });
+
+test("名前：はじめての時に直せる・いつでも自分で変えられる・同じ名前はことわる（2026年12月20日）", async () => {   // テスト：名前
+  const first = fakeServer({ code: { login_id: "2050", code: "123456", used: false, attempts: 0, created_at: now }, member: { id: "m50", auth_id: null, active: true } });   // にせもの
+  const res = await worker.fetch(reqFrom("/activate", { loginId: "2050", code: "123456", password: "abcdefgh", userId: "test50", name: "テスト　 花子" }), env, { fetch: first.fetch });   // 名前も直す
+  assert.equal(res.status, 200);   // 成功
+  assert.ok(first.calls.some((call) => call.method === "PATCH" && call.body?.name === "テスト 花子"), "空白をそろえて入れる");   // 名前を保存
+  // いつでも：ログインした本人の名前だけ変える
+  const asked = [];   // 送られたお願い
+  const fetch = async (url, init = {}) => {   // にせもの
+    asked.push({ url: String(url), method: init.method || "GET", body: init.body ? JSON.parse(init.body) : null });   // 記録
+    if (String(url).endsWith("/auth/v1/user")) return new Response(JSON.stringify({ id: "u9" }), { status: 200 });   // ログインの人
+    if (String(url).includes("members?auth_id")) return new Response(JSON.stringify([{ id: "me9", role: "staff", active: true, company_id: "c1" }]), { status: 200 });   // 本人
+    if (String(url).includes("select=name")) return new Response(JSON.stringify([{ name: "同じ 名前" }]), { status: 200 });   // ほかの人の名前
+    return new Response(null, { status: 204 });   // ほかはOK
+  };
+  const ok = await worker.fetch(reqFrom("/set-name", { name: "新しい 名前" }, { Authorization: "Bearer t" }), env, { fetch });   // 変える
+  assert.equal(ok.status, 200);   // 成功
+  assert.ok(asked.some((call) => call.method === "PATCH" && call.url.includes("members?id=eq.me9") && call.body.name === "新しい 名前"), "本人の行だけ");   // 本人だけ
+  assert.equal((await worker.fetch(reqFrom("/set-name", { name: "同じ名前" }, { Authorization: "Bearer t" }), env, { fetch })).status, 409);   // 同じ名前はことわる
+  assert.equal((await worker.fetch(reqFrom("/set-name", { name: "" }, { Authorization: "Bearer t" }), env, { fetch })).status, 400);   // 空はだめ
+  assert.equal((await worker.fetch(reqFrom("/set-name", { name: "x" }), env, { fetch })).status, 401);   // ログインしていなければだめ
+});

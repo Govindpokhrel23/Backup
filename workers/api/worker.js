@@ -11,6 +11,7 @@
 //   POST /push     … プッシュ通知を送る（2026年11月6日）。ログインした人が、同じ会社の人に送れる
 //   POST /login-id … 名前でログインする時、名前から ID（数字）を出す（2026年11月22日）
 //   POST /set-code … 最初のパスワード（電話番号の下4けた）を初回コードにする。店長だけ（2026年11月22日）
+//   POST /set-name … 自分の名前を変える。ログインした本人だけ（2026年12月20日）
 //
 // Cloudflare に入れる値（Settings → Variables and Secrets）：
 //   SUPABASE_URL          … Supabase の Project URL
@@ -90,6 +91,7 @@ export default {   // Worker の本体
       if (path.endsWith("/push")) return json(await push(body, request, env, http), 200, cors);   // /push：スマホに通知を送る
       if (path.endsWith("/login-id")) return json(await loginIdOf(body, env, http), 200, cors);   // /login-id：名前から ID を出す
       if (path.endsWith("/set-code")) return json(await setCode(body, request, env, http), 200, cors);   // /set-code：最初のパスワードを決める（店長）
+      if (path.endsWith("/set-name")) return json(await setName(body, request, env, http), 200, cors);   // /set-name：自分の名前を変える（本人）
       return json({ error: "この住所はありません" }, 404, cors);   // それ以外は「ない」
     } catch (error) {   // エラーの時
       // 自分で決めたエラー（fail で作ったもの）だけ文を返す。予想外のエラーは中身を見せない（2026年11月17日）
@@ -109,9 +111,10 @@ export default {   // Worker の本体
  *   → ログイン画面で初回パスワードを入れた時、「新しいパスワードを決めてください」を出す前に確かめるため
  *   まちがえた回数は、ふつうと同じに数える（5回で使えない）
  * userId：はじめての時に本人が決める ID（英数字。なくてもよい。2026年12月20日）
- * @param {{loginId:string, code:string, password?:string, check?:boolean, userId?:string}} body
+ * name：はじめての時に本人が直す名前（なくてもよい。2026年12月20日）
+ * @param {{loginId:string, code:string, password?:string, check?:boolean, userId?:string, name?:string}} body
  */
-async function activate({ loginId, code, password, check = false, userId = "" }, env, http) {   // 初回コードでパスワードを決める関数
+async function activate({ loginId, code, password, check = false, userId = "", name = "" }, env, http) {   // 初回コードでパスワードを決める関数
   if (!CODE_PATTERN.test(String(code || ""))) throw fail("IDか初回コードが違います", 400);   // コードの形を調べる（4けたか6けた）
   if (!check && (!password || password.length < PASSWORD_MIN)) throw fail(`パスワードは${PASSWORD_MIN}文字以上にしてください`, 400);   // パスワードが短ければことわる
   const db = rest(env, http);                                         // Supabase の表を使う道具
@@ -127,6 +130,9 @@ async function activate({ loginId, code, password, check = false, userId = "" },
     const taken = await db.get(`members?login_name=eq.${encodeURIComponent(myId)}&login_id=neq.${id}&select=id`);   // ほかの人が使っているか（ID はいつも小文字で入れるので、ぴったり同じで調べる）
     if ((taken || []).length) throw fail("その ID はもう使われています。ほかの ID にしてください", 409);   // 使われている（返事が空でも止まらない）
   }
+  const myName = check ? "" : cleanName(name);   // 直す名前（あれば）
+  if (!check && name && !myName) throw fail("名前は1〜30文字で入れてください", 400);   // 名前の形がちがう
+  if (myName) await checkNameFree(myName, `login_id=neq.${id}`, db);   // ほかの人と同じ名前ならことわる（名前でログインできなくなるため）
 
   // ① 初回コード
   const [row] = await db.get(`login_codes?login_id=eq.${id}&select=*`);   // その人の初回コード
@@ -138,14 +144,14 @@ async function activate({ loginId, code, password, check = false, userId = "" },
   if (!counted.length) throw fail("同時に送られました。少し待ってからもう一度ためしてください", 409);   // ほかのお願いが先に足した
   if (!sameText(row.code, String(code))) throw fail("IDか初回コードが違います", 400);   // コードがちがえばことわる（時間で見分けられない比べ方）
   if (check) {   // 確かめるだけの時は、ここで返す（コードはまだ使える）
-    const [me] = await db.get(`members?login_id=eq.${id}&select=login_name`).catch(() => [null]);   // 店長が先に決めた ID（あれば。列がなくても止まらない）
-    return { ok: true, loginId: id, check: true, userId: me?.login_name || null };   // 新しいパスワードの画面で、ID の欄に先に入れておく
+    const [me] = await db.get(`members?login_id=eq.${id}&select=login_name,name`).catch(() => db.get(`members?login_id=eq.${id}&select=name`).catch(() => [null]));   // 店長が先に決めた ID と名前（列がなくても止まらない）
+    return { ok: true, loginId: id, check: true, userId: me?.login_name || null, name: me?.name || null };   // 新しいパスワードの画面で、ID・名前の欄に先に入れておく
   }
   // コードを「使用済み」にする（まだ使っていない時だけ＝同じコードを2回使えない）
   const claimed = await db.patchBack(`login_codes?login_id=eq.${id}&used=eq.false&code=eq.${row.code}`, { used: true });   // 使用済みにできた行
   if (!claimed.length) throw fail("IDか初回コードが違います", 400);   // もう使われていた
   try {   // ここから先で失敗したら、コードを元にもどす（もう一度ためせるように）
-    return await finishActivate(id, password, env, db, myId);   // パスワードを決める（ID も）
+    return await finishActivate(id, password, env, db, myId, myName);   // パスワードを決める（ID・名前も）
   } catch (error) {   // 失敗した時
     await db.patch(`login_codes?login_id=eq.${id}`, { used: false }).catch(() => {});   // コードを使えるようにもどす
     throw error;   // エラーを返す
@@ -153,7 +159,7 @@ async function activate({ loginId, code, password, check = false, userId = "" },
 }
 
 /** 初回コードが正しかった後：店員を確かめて、ログインの人を作る（またはパスワードを変える） */
-async function finishActivate(id, password, env, db, myId = "") {   // パスワードを決める関数（myId＝自分で決めた ID）
+async function finishActivate(id, password, env, db, myId = "", myName = "") {   // パスワードを決める関数（myId＝自分で決めた ID、myName＝直した名前）
 
   // ② 店員
   const [member] = await db.get(`members?login_id=eq.${id}&select=id,auth_id,active`);   // その店員
@@ -167,7 +173,7 @@ async function finishActivate(id, password, env, db, myId = "") {   // パスワ
     const user = await db.auth("admin/users", "POST", { email, password, email_confirm: true });   // 作ったログインの人
     await db.patch(`members?id=eq.${member.id}`, { auth_id: user.id });   // 店員とつなぐ
   }
-  await db.patch(`members?id=eq.${member.id}`, myId ? { account: "active", login_name: myId } : { account: "active" });   // アカウントを使える状態にする（自分で決めた ID も入れる）
+  await db.patch(`members?id=eq.${member.id}`, { account: "active", ...(myId ? { login_name: myId } : {}), ...(myName ? { name: myName } : {}) });   // アカウントを使える状態にする（自分で決めた ID・名前も入れる）
   return { ok: true, loginId: id };   // 成功（コードはもう使用済みにしてある）。名前で入った時のため、ID も返す
 }
 
@@ -216,6 +222,35 @@ async function setCode({ memberId, code, userId }, request, env, http) {   // �
     if (member.account === "none") await db.patch(`members?id=eq.${member.id}`, { account: "invited" });   // アカウントなしなら「招待中」にする
   }
   return { loginId: String(member.login_id), userId: myId || null };   // 数字の ID・ログインの ID を返す
+}
+
+/**
+ * 自分の名前を変える（ログインした本人だけ。2026年12月20日）
+ * 同じ会社に同じ名前の人がいればことわる（名前でログインできなくなるため）
+ * @param {{name:string}} body 新しい名前
+ * @returns {Promise<{name:string}>}
+ */
+async function setName({ name }, request, env, http) {   // 自分の名前を変える関数
+  const me = await caller(request, env, http);                       // お願いしてきた本人
+  const myName = cleanName(name);                                    // そろえた名前
+  if (!myName) throw fail("名前は1〜30文字で入れてください", 400);   // 形がちがう
+  const db = rest(env, http);                                        // Supabase の表を使う道具
+  await checkNameFree(myName, `id=neq.${me.id}&company_id=eq.${me.company_id}`, db);   // ほかの人と同じならことわる
+  await db.patch(`members?id=eq.${me.id}`, { name: myName });        // 自分の名前を変える（本人の行だけ）
+  return { name: myName };   // 新しい名前
+}
+
+/** 名前をそろえる（前後の空白を外し、空白は1つに。1〜30文字でなければ空） */
+function cleanName(value) {   // 名前をそろえる関数
+  const text = String(value || "").trim().replace(/[\s\u3000]+/g, " ");   // 空白をそろえる
+  return text.length >= 1 && text.length <= 30 && !/[<>]/.test(text) ? text : "";   // 長さと変な文字を確かめる
+}
+
+/** ほかの人（filter に合う人）が同じ名前を使っていればことわる（空白のちがいは同じとみなす） */
+async function checkNameFree(myName, filter, db) {   // 同じ名前を調べる関数
+  const people = await db.get(`members?active=eq.true&${filter}&select=name`);   // ほかの人の名前
+  const key = (text) => String(text || "").replace(/[\s\u3000]/g, "");   // 空白を外す
+  if ((people || []).some((member) => key(member.name) === key(myName))) throw fail("同じ名前の人がいます。名前のあとに何か足してください（例：山田 花子2）", 409);   // 同じ名前
 }
 
 // ------------------------------------------------------------

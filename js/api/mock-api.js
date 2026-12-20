@@ -63,16 +63,30 @@ export const mockApi = {   // テスト版の窓口（Supabase 版と同じ関�
    * はじめての人：店長からもらった ID と初回コードで、パスワードを決める
    * （本物では Cloudflare Workers が確認する。設計書5章）
    */
+  /** 自分の名前を変える（いつでも。2026年12月20日） */
+  async setMyName(name) {   // 自分の名前を変える関数
+    const data = load();   // 保存してあるデータを読む
+    const user = me(data);   // ログイン中の人
+    if (!user) return fail("ログインしてください");   // ログインしていなければ止める
+    const myName = String(name || "").trim().replace(/[\s\u3000]+/g, " ");   // そろえる
+    if (!myName || myName.length > 30) return fail("名前は1〜30文字で入れてください");   // 形
+    if (data.members.some((member) => member.id !== user.id && member.active && member.name.replace(/[\s\u3000]/g, "") === myName.replace(/\s/g, ""))) return fail("同じ名前の人がいます。名前のあとに何か足してください（例：山田 花子2）");   // 同じ名前
+    user.name = myName;   // 変える
+    save(data);   // 保存
+    return reply({ name: myName });   // 新しい名前
+  },
+
   /** 初回パスワードが正しいかだけ確かめる（まだ使用済みにしない。2026年12月20日） */
   async checkFirstCode(input, code) {   // 初回パスワードを確かめる関数
     const data = load();   // 保存してあるデータを読む
     const loginId = idOf(data, input);   // 名前なら ID にする
     const hit = (data.loginCodes || []).find((loginCode) => loginCode.loginId === loginId && loginCode.code === String(code) && !loginCode.used);   // 合っていて、まだ使っていないコード
     if (!hit) return fail("IDか初回コードが違います");   // ちがえば
-    return reply({ ok: true, loginId, userId: data.members.find((member) => member.loginId === loginId)?.loginName || null });   // 正しい（先に決めた ID も返す）
+    const who = data.members.find((member) => member.loginId === loginId);   // その人
+    return reply({ ok: true, loginId, userId: who?.loginName || null, name: who?.name || null });   // 正しい（先に決めた ID・名前も返す）
   },
 
-  async activate(input, code, password, userId = "") {   // 初回コードでパスワードを決める関数（ID の欄は名前でもよい。userId＝自分で決める ID）
+  async activate(input, code, password, userId = "", name = "") {   // 初回コードでパスワードを決める関数（ID の欄は名前でもよい。userId＝自分で決める ID）
     const data = load();   // 保存してあるデータを読む
     const loginId = idOf(data, input);   // 名前なら ID にする
     const myId = normalizeUserId(userId);   // 自分で決める ID（2026年12月20日）
@@ -85,6 +99,8 @@ export const mockApi = {   // テスト版の窓口（Supabase 版と同じ関�
     if (!password || password.length < CONFIG.PASSWORD_MIN) return fail(`パスワードは${CONFIG.PASSWORD_MIN}文字以上にしてください`);   // 短すぎれば
     hit.used = true;   // 使用済みにする
     if (myId) user.loginName = myId;   // 自分で決めた ID を入れる
+    const myName = String(name || "").trim().replace(/[\s\u3000]+/g, " ");   // 直した名前（2026年12月20日）
+    if (myName) user.name = myName;   // 名前を入れる
     data.passwords[loginId] = password;   // パスワードを保存
     data.session = { memberId: user.id, storeId: user.storeId };   // ログインした状態にする
     save(data);   // 保存
