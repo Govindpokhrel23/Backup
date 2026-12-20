@@ -193,3 +193,19 @@ test("はじめての方：4けたのコードも、まちがい5回で使えな
   const locked = fakeServer({ code: { login_id: "2004", code: "5678", used: false, attempts: 5, created_at: now }, member: { id: "m1", active: true } });   // 5回まちがえた
   assert.equal((await worker.fetch(req("/activate", { loginId: "2004", code: "5678", password: "abcdefgh" }), env, { fetch: locked.fetch })).status, 429);   // 使えない
 });
+
+test("初回パスワードの確認だけ（check）：正しくても使用済みにしない・まちがいは数える（2026年12月20日）", async () => {   // テスト：確認だけ
+  const server = fakeServer({ code: { login_id: "2004", code: "5678", used: false, attempts: 0, created_at: now }, member: { id: "m1", auth_id: null, active: true } });   // にせもの
+  const ok = await worker.fetch(req("/activate", { loginId: "2004", code: "5678", check: true }), env, { fetch: server.fetch });   // 確かめるだけ（パスワードなし）
+  assert.equal(ok.status, 200);   // 正しい
+  assert.ok(!server.calls.some((call) => call.method === "PATCH" && call.body?.used === true), "使用済みにしていない");   // まだ使える
+  assert.ok(!server.calls.some((call) => call.url.includes("/auth/v1/admin/users")), "ログインの人は作らない");   // まだ作らない
+  const bad = await worker.fetch(req("/activate", { loginId: "2004", code: "0000", check: true }), env, { fetch: server.fetch });   // まちがい
+  assert.equal(bad.status, 400);   // 違います
+  assert.equal(server.calls.filter((call) => call.method === "PATCH" && "attempts" in (call.body || {})).at(-1).body.attempts, 2);   // まちがいも数えた
+  const real = await worker.fetch(req("/activate", { loginId: "2004", code: "5678", password: "abcdefgh" }), env, { fetch: server.fetch });   // 本番（新しいパスワード）
+  assert.equal(real.status, 200);   // 決められた
+  assert.ok(server.calls.some((call) => call.method === "PATCH" && call.body?.used === true));   // ここで使用済み
+  const again = await worker.fetch(req("/activate", { loginId: "2004", code: "5678", check: true }), env, { fetch: server.fetch });   // もう一度
+  assert.equal(again.status, 400);   // 使用済みなので使えない
+});

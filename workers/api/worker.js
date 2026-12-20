@@ -104,11 +104,14 @@ export default {   // Worker の本体
 
 /**
  * ID と初回コードを確かめて、パスワードを決める
- * @param {{loginId:string, code:string, password:string}} body
+ * check: true の時は、コードが正しいかだけ確かめる（まだ使用済みにしない。2026年12月20日）
+ *   → ログイン画面で初回パスワードを入れた時、「新しいパスワードを決めてください」を出す前に確かめるため
+ *   まちがえた回数は、ふつうと同じに数える（5回で使えない）
+ * @param {{loginId:string, code:string, password?:string, check?:boolean}} body
  */
-async function activate({ loginId, code, password }, env, http) {   // 初回コードでパスワードを決める関数
+async function activate({ loginId, code, password, check = false }, env, http) {   // 初回コードでパスワードを決める関数
   if (!CODE_PATTERN.test(String(code || ""))) throw fail("IDか初回コードが違います", 400);   // コードの形を調べる（4けたか6けた）
-  if (!password || password.length < PASSWORD_MIN) throw fail(`パスワードは${PASSWORD_MIN}文字以上にしてください`, 400);   // パスワードが短ければことわる
+  if (!check && (!password || password.length < PASSWORD_MIN)) throw fail(`パスワードは${PASSWORD_MIN}文字以上にしてください`, 400);   // パスワードが短ければことわる
   const db = rest(env, http);                                         // Supabase の表を使う道具
   // ID の欄は名前でもよい（2026年11月22日）。名前なら、その人の ID（数字）にする
   const found = await resolveLoginId(loginId, db);                    // ID を探す
@@ -125,6 +128,7 @@ async function activate({ loginId, code, password }, env, http) {   // 初回コ
   const counted = await db.patchBack(`login_codes?login_id=eq.${id}&attempts=eq.${row.attempts}&used=eq.false`, { attempts: row.attempts + 1 });   // 足せた行
   if (!counted.length) throw fail("同時に送られました。少し待ってからもう一度ためしてください", 409);   // ほかのお願いが先に足した
   if (!sameText(row.code, String(code))) throw fail("IDか初回コードが違います", 400);   // コードがちがえばことわる（時間で見分けられない比べ方）
+  if (check) return { ok: true, loginId: id, check: true };   // 確かめるだけの時は、ここで返す（コードはまだ使える）
   // コードを「使用済み」にする（まだ使っていない時だけ＝同じコードを2回使えない）
   const claimed = await db.patchBack(`login_codes?login_id=eq.${id}&used=eq.false&code=eq.${row.code}`, { used: true });   // 使用済みにできた行
   if (!claimed.length) throw fail("IDか初回コードが違います", 400);   // もう使われていた

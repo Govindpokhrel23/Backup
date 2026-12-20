@@ -56,6 +56,15 @@ export const authApi = {   // ログインの窓口
   },
 
   /**
+   * 初回パスワード（電話番号の下4けた・店長が出した6けた）が正しいかだけ確かめる（2026年12月20日）
+   * 正しければ、ログイン画面が「新しいパスワードを決めてください」に変わる。まだ使用済みにはしない
+   * @returns {Promise<{loginId:string}>}
+   */
+  async checkFirstCode(loginId, code) {   // 初回パスワードを確かめる関数
+    return callWorker("/activate", { loginId: String(loginId).trim(), code: String(code).trim(), check: true });   // Worker に確かめてもらう
+  },
+
+  /**
    * はじめての人：店長からもらった ID と初回コードで、パスワードを決める
    * Worker の /activate が確かめて、ログインの人を作る → そのままログイン
    */

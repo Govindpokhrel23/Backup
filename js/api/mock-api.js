@@ -61,6 +61,15 @@ export const mockApi = {   // テスト版の窓口（Supabase 版と同じ関�
    * はじめての人：店長からもらった ID と初回コードで、パスワードを決める
    * （本物では Cloudflare Workers が確認する。設計書5章）
    */
+  /** 初回パスワードが正しいかだけ確かめる（まだ使用済みにしない。2026年12月20日） */
+  async checkFirstCode(input, code) {   // 初回パスワードを確かめる関数
+    const data = load();   // 保存してあるデータを読む
+    const loginId = idOf(data, input);   // 名前なら ID にする
+    const hit = (data.loginCodes || []).find((loginCode) => loginCode.loginId === loginId && loginCode.code === String(code) && !loginCode.used);   // 合っていて、まだ使っていないコード
+    if (!hit) return fail("IDか初回コードが違います");   // ちがえば
+    return reply({ ok: true, loginId });   // 正しい
+  },
+
   async activate(input, code, password) {   // 初回コードでパスワードを決める関数（ID の欄は名前でもよい）
     const data = load();   // 保存してあるデータを読む
     const loginId = idOf(data, input);   // 名前なら ID にする
