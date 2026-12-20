@@ -20,6 +20,7 @@ import { CONFIG } from "../config.js";   // 設定を読む
 import { callsApi } from "./mock-calls.js";   // 人が足りない時の自動連絡
 import { aiApi } from "./mock-ai.js";         // AIの下書き・学び・人の追加
 import { withOrder } from "../lib/member-order.js";   // 並び順を入れる道具（2026年12月20日）
+import { normalizeUserId, isUserId } from "../lib/user-id.js";   // 自分で決める ID の決まり（2026年12月20日）
 import { nameKey } from "../lib/roster-csv.js";   // 名前を比べる形にする道具（名前でログイン。2026年11月22日）
 
 // ============================================================
@@ -71,15 +72,19 @@ export const mockApi = {   // テスト版の窓口（Supabase 版と同じ関�
     return reply({ ok: true, loginId });   // 正しい
   },
 
-  async activate(input, code, password) {   // 初回コードでパスワードを決める関数（ID の欄は名前でもよい）
+  async activate(input, code, password, userId = "") {   // 初回コードでパスワードを決める関数（ID の欄は名前でもよい。userId＝自分で決める ID）
     const data = load();   // 保存してあるデータを読む
     const loginId = idOf(data, input);   // 名前なら ID にする
+    const myId = normalizeUserId(userId);   // 自分で決める ID（2026年12月20日）
+    if (myId && !isUserId(myId)) return fail("ID は半角の英字・数字で3〜20文字（英字を1つ以上）にしてください");   // 形がちがう
+    if (myId && data.members.some((member) => member.loginId !== loginId && (member.loginName || "") === myId)) return fail("その ID はもう使われています。ほかの ID にしてください");   // 使われている
     const user = data.members.find((member) => member.loginId === loginId);   // そのIDの人
     const codes = data.loginCodes || [];   // 出した初回コードの一覧
     const hit = codes.find((member) => member.loginId === loginId && member.code === code && !member.used);   // 合っていて、まだ使っていないコード
     if (!user || !hit) return fail("IDか初回コードが違います");   // いない・コードがちがえば
     if (!password || password.length < CONFIG.PASSWORD_MIN) return fail(`パスワードは${CONFIG.PASSWORD_MIN}文字以上にしてください`);   // 短すぎれば
     hit.used = true;   // 使用済みにする
+    if (myId) user.loginName = myId;   // 自分で決めた ID を入れる
     data.passwords[loginId] = password;   // パスワードを保存
     data.session = { memberId: user.id, storeId: user.storeId };   // ログインした状態にする
     save(data);   // 保存
@@ -717,6 +722,8 @@ function defaultHours() {   // はじめの営業時間を作る関数
 function idOf(data, input) {   // ID にする関数
   const text = String(input || "").trim();   // 前後の空白を外す
   if (/^\d{3,8}$/.test(text)) return text;   // 数字ならそのまま
+  const own = data.members.find((member) => member.active && member.loginName && member.loginName === text.toLowerCase());   // 自分で決めた ID
+  if (own) return own.loginId;   // あればその人
   let hits = data.members.filter((member) => member.active && nameKey(member.name) === nameKey(text));   // 同じ名前の人
   if (!hits.length) hits = data.members.filter((member) => member.active && member.shortName && nameKey(member.shortName) === nameKey(text));   // なければシフトの名前（ニックネーム）
   if (hits.length > 1) throw new Error("同じ名前の人がいます。店長に ID（数字）を聞いて、ID で入ってください");   // 2人いたら止める

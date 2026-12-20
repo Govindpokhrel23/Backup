@@ -66,6 +66,9 @@ create table if not exists members (   -- 店員の表
 alter table members add column if not exists developer boolean not null default false;   -- 開発者なら true
 -- シフトに出す名前（2026年12月20日）：アプリの名前は「苗字 名前」、シフトの表は苗字だけ（同じ苗字の人は 加藤(さ) のようなニックネーム）
 alter table members add column if not exists short_name text;   -- シフトに出す名前（空なら名前の苗字）
+-- 自分で決めるログインの ID（2026年12月20日）：はじめてパスワードを決める時に、半角の英数字で決める。店長も見られる
+alter table members add column if not exists login_name text;   -- 自分の ID（例 hanako22。空ならまだ決めていない）
+create unique index if not exists members_login_name_key on members (lower(login_name));   -- 同じ ID は1人だけ（大文字・小文字は同じとみなす）
 
 
 -- 人ごとのルール（店長だけ）

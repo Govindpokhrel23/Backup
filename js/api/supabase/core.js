@@ -143,6 +143,7 @@ const memberMap = mapper([   // 店員の変換
   ["storeId", "main_store_id"], ["stores", "stores"],   // 所属店・働ける店舗
   ["developer", "developer"],   // 開発者か（2026年11月12日）
   ["shortName", "short_name"],   // シフトに出す名前（苗字・ニックネーム。2026年12月20日）
+  ["loginName", "login_name"],   // 自分で決めたログインの ID（英数字。2026年12月20日）
 ]);
 export const memberFrom = memberMap.from;   // 店員：データベース → アプリ
 export const memberTo = memberMap.to;   // 店員：アプリ → データベース

@@ -218,3 +218,29 @@ test("名前で：フルネームがなければシフトの名前（ニック�
   const old = async (url) => (String(url).includes("short_name") ? new Response("{}", { status: 400 }) : new Response(JSON.stringify([{ login_id: "2031", name: "テスト 一" }]), { status: 200 }));   // にせもの
   assert.deepEqual(await (await worker.fetch(req("/login-id", { name: "テスト一" }), env, { fetch: old })).json(), { loginId: "2031" });   // 名前で入れる
 });
+
+/** 回数の制限（1分10回）にかからないように、テストごとに別の場所（IP）から送る */
+let ipNo = 0;   // 場所の番号
+const reqFrom = (path, body, headers = {}) => req(path, body, { "CF-Connecting-IP": `10.0.0.${++ipNo}`, ...headers });   // 別の場所からのお願い
+
+test("はじめての時に自分の ID を決める：形がちがう・使われている ID はことわる。決めた ID で入れる（2026年12月20日）", async () => {   // テスト：自分の ID
+  const fresh = () => ({ code: { login_id: "2040", code: "1234", used: false, attempts: 0, created_at: now }, member: { id: "m40", auth_id: null, active: true } });   // にせものの中身
+  const bad = fakeServer(fresh());   // にせもの
+  assert.equal((await worker.fetch(reqFrom("/activate", { loginId: "2040", code: "1234", password: "abcdefgh", userId: "12345" }), env, { fetch: bad.fetch })).status, 400);   // 数字だけはだめ
+  assert.equal((await worker.fetch(reqFrom("/activate", { loginId: "2040", code: "1234", password: "abcdefgh", userId: "はなこ" }), env, { fetch: bad.fetch })).status, 400);   // ひらがなはだめ
+  assert.ok(!bad.calls.some((call) => call.body?.used === true), "形がちがう時はコードを使わない");   // コードはそのまま
+  const ok = fakeServer(fresh());   // にせもの
+  const res = await worker.fetch(reqFrom("/activate", { loginId: "2040", code: "1234", password: "abcdefgh", userId: "Hanako22" }), env, { fetch: ok.fetch });   // 決める
+  assert.equal(res.status, 200);   // 成功
+  assert.ok(ok.calls.some((call) => call.method === "PATCH" && call.body?.login_name === "hanako22"), "小文字で入れる");   // ID を保存
+  const who = fakeWithPeople({ people: [{ login_id: "2040", name: "テスト 花子", login_name: "hanako22" }] });   // 決めたあと
+  assert.deepEqual(await (await worker.fetch(reqFrom("/login-id", { name: "HANAKO22" }), env, { fetch: who.fetch })).json(), { loginId: "2040" });   // ID で入れる（大文字でも）
+});
+
+test("自分の ID：ほかの人が使っている ID はことわり、コードは使わない（2026年12月20日）", async () => {   // テスト：使われている ID
+  const base = fakeServer({ code: { login_id: "2041", code: "1234", used: false, attempts: 0, created_at: now }, member: { id: "m41", auth_id: null, active: true } });   // にせもの
+  const fetch = async (url, init = {}) => (String(url).includes("members?login_name=eq.") ? new Response(JSON.stringify([{ id: "other" }]), { status: 200 }) : base.fetch(url, init));   // その ID はもう使われている
+  const res = await worker.fetch(reqFrom("/activate", { loginId: "2041", code: "1234", password: "abcdefgh", userId: "taken01" }), env, { fetch });   // 決める
+  assert.equal(res.status, 409);   // ことわる
+  assert.ok(!base.calls.some((call) => call.body?.used === true), "コードは使わない");   // もう一度ためせる
+});

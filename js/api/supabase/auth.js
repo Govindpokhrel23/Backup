@@ -68,10 +68,10 @@ export const authApi = {   // ログインの窓口
    * はじめての人：店長からもらった ID と初回コードで、パスワードを決める
    * Worker の /activate が確かめて、ログインの人を作る → そのままログイン
    */
-  async activate(loginId, code, password) {   // 初回コードでパスワードを決める関数
+  async activate(loginId, code, password, userId = "") {   // 初回コードでパスワードを決める関数（userId＝自分で決める ID。2026年12月20日）
     if (!password || password.length < CONFIG.PASSWORD_MIN) throw new Error(`パスワードは${CONFIG.PASSWORD_MIN}文字以上にしてください`);   // パスワードが短すぎたら止める
     // ID の欄は名前でもよい（Worker が名前から ID を出して確かめる。2026年11月22日）
-    const done = await callWorker("/activate", { loginId: String(loginId).trim(), code: String(code).trim(), password });   // 初回コードを確かめてパスワードを決める
+    const done = await callWorker("/activate", { loginId: String(loginId).trim(), code: String(code).trim(), password, userId: String(userId || "").trim() });   // 初回コードを確かめてパスワード（と自分の ID）を決める
     return authApi.login(done.loginId || loginId, password);   // そのままログインする（Worker が返した ID で）
   },
 };

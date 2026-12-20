@@ -26,6 +26,7 @@
 import { sendWebPush } from "./lib/webpush.js";   // 通知を1つ送る道具を読む（暗号の計算は lib/webpush.js）
 import { sendTomorrowReminders } from "./lib/reminder.js";   // 「明日はシフトです」の通知を送る道具を読む（2026年11月22日）
 import { resolveLoginId } from "./lib/name-login.js";   // 名前から ID を出す道具を読む（2026年11月22日）
+import { normalizeUserId, isUserId } from "./lib/user-id.js";   // 自分で決める ID の決まりを読む（2026年12月20日）
 
 /** 初回コードを何日使えるか */
 const CODE_DAYS = 7;   // 初回コードは7日まで
@@ -107,9 +108,10 @@ export default {   // Worker の本体
  * check: true の時は、コードが正しいかだけ確かめる（まだ使用済みにしない。2026年12月20日）
  *   → ログイン画面で初回パスワードを入れた時、「新しいパスワードを決めてください」を出す前に確かめるため
  *   まちがえた回数は、ふつうと同じに数える（5回で使えない）
- * @param {{loginId:string, code:string, password?:string, check?:boolean}} body
+ * userId：はじめての時に本人が決める ID（英数字。なくてもよい。2026年12月20日）
+ * @param {{loginId:string, code:string, password?:string, check?:boolean, userId?:string}} body
  */
-async function activate({ loginId, code, password, check = false }, env, http) {   // 初回コードでパスワードを決める関数
+async function activate({ loginId, code, password, check = false, userId = "" }, env, http) {   // 初回コードでパスワードを決める関数
   if (!CODE_PATTERN.test(String(code || ""))) throw fail("IDか初回コードが違います", 400);   // コードの形を調べる（4けたか6けた）
   if (!check && (!password || password.length < PASSWORD_MIN)) throw fail(`パスワードは${PASSWORD_MIN}文字以上にしてください`, 400);   // パスワードが短ければことわる
   const db = rest(env, http);                                         // Supabase の表を使う道具
@@ -118,6 +120,13 @@ async function activate({ loginId, code, password, check = false }, env, http) {
   if (found.duplicate) throw fail("同じ名前の人がいます。店長に ID（数字）を聞いて、ID で入ってください", 409);   // 同じ名前が2人
   const id = found.loginId;                                           // ログインID（数字）
   if (!id) throw fail("IDか初回コードが違います", 400);   // 見つからない
+  // 自分で決める ID（あれば）：形と、ほかの人が使っていないかを、コードを使う前に確かめる（2026年12月20日）
+  const myId = normalizeUserId(userId);                               // そろえた ID
+  if (!check && myId) {   // ID を決める時
+    if (!isUserId(myId)) throw fail("ID は半角の英字・数字で3〜20文字（英字を1つ以上）にしてください", 400);   // 形がちがう
+    const taken = await db.get(`members?login_name=eq.${encodeURIComponent(myId)}&login_id=neq.${id}&select=id`);   // ほかの人が使っているか（ID はいつも小文字で入れるので、ぴったり同じで調べる）
+    if ((taken || []).length) throw fail("その ID はもう使われています。ほかの ID にしてください", 409);   // 使われている（返事が空でも止まらない）
+  }
 
   // ① 初回コード
   const [row] = await db.get(`login_codes?login_id=eq.${id}&select=*`);   // その人の初回コード
@@ -133,7 +142,7 @@ async function activate({ loginId, code, password, check = false }, env, http) {
   const claimed = await db.patchBack(`login_codes?login_id=eq.${id}&used=eq.false&code=eq.${row.code}`, { used: true });   // 使用済みにできた行
   if (!claimed.length) throw fail("IDか初回コードが違います", 400);   // もう使われていた
   try {   // ここから先で失敗したら、コードを元にもどす（もう一度ためせるように）
-    return await finishActivate(id, password, env, db);   // パスワードを決める
+    return await finishActivate(id, password, env, db, myId);   // パスワードを決める（ID も）
   } catch (error) {   // 失敗した時
     await db.patch(`login_codes?login_id=eq.${id}`, { used: false }).catch(() => {});   // コードを使えるようにもどす
     throw error;   // エラーを返す
@@ -141,7 +150,7 @@ async function activate({ loginId, code, password, check = false }, env, http) {
 }
 
 /** 初回コードが正しかった後：店員を確かめて、ログインの人を作る（またはパスワードを変える） */
-async function finishActivate(id, password, env, db) {   // パスワードを決める関数
+async function finishActivate(id, password, env, db, myId = "") {   // パスワードを決める関数（myId＝自分で決めた ID）
 
   // ② 店員
   const [member] = await db.get(`members?login_id=eq.${id}&select=id,auth_id,active`);   // その店員
@@ -155,7 +164,7 @@ async function finishActivate(id, password, env, db) {   // パスワードを�
     const user = await db.auth("admin/users", "POST", { email, password, email_confirm: true });   // 作ったログインの人
     await db.patch(`members?id=eq.${member.id}`, { auth_id: user.id });   // 店員とつなぐ
   }
-  await db.patch(`members?id=eq.${member.id}`, { account: "active" });   // アカウントを使える状態にする
+  await db.patch(`members?id=eq.${member.id}`, myId ? { account: "active", login_name: myId } : { account: "active" });   // アカウントを使える状態にする（自分で決めた ID も入れる）
   return { ok: true, loginId: id };   // 成功（コードはもう使用済みにしてある）。名前で入った時のため、ID も返す
 }
 

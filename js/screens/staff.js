@@ -91,7 +91,7 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
       list.map((member) => createElement("button", { class: `staff-row ${member.active ? "" : "is-stopped"}`, onclick: () => { editing = member.id; draw(); window.scrollTo(0, 0); } },   // 1人ずつ（押すと編集）
         createElement("div", null,   // 1行目
           createElement("strong", null, member.name), " ",   // 名前
-          createElement("span", { class: "home-muted num" }, `ID ${member.loginId}`),   // ID
+          createElement("span", { class: "home-muted num" }, member.loginName ? `ID ${member.loginName}（${member.loginId}）` : `ID ${member.loginId}`),   // 自分で決めた ID（あれば）と数字の ID（2026年12月20日）
           member.role === "manager" ? createElement("span", { class: "badge", style: { marginLeft: "6px" } }, "店長") : null,   // 店長の印
           !member.active ? createElement("span", { class: "badge", style: { marginLeft: "6px", background: "var(--danger)" } }, "停止中") : null,   // 停止中の印
           // シフト作成の「人を追加」で登録して、まだアカウント（ログイン）がない人（2026年11月5日）
@@ -180,6 +180,7 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
       const name = createElement("input", { class: "input", value: draft.name, placeholder: "名前", oninput: (event) => { draft.name = event.target.value; } });   // 名前の欄
       return [   // 返す
         createElement("h2", { class: "card__title" }, member ? `${member.name} を直す` : "アカウントを作る"),   // 見出し
+        member ? createElement("div", { class: "home-muted" }, `ログインの ID：${member.loginName || "（まだ決めていない。名前で入れる）"}　／　数字の ID：${member.loginId}`) : null,   // 本人が決めた ID（店長が見られる。2026年12月20日）
         createElement("label", { class: "field" }, "名前（苗字 名前）", name),   // 名前（フルネーム）
         // シフトの表に出す名前（2026年12月20日）：空なら苗字。同じ苗字の人がいる時は 加藤(さ) のようにニックネームを決める
         createElement("label", { class: "field" }, "シフトに出す名前（空なら苗字。同じ苗字の人は 加藤(さ) のように）",   // シフトの名前
