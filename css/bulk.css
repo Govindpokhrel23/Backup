@@ -24,3 +24,12 @@
 .bulk .badge { color: #fff; }   /* 印の文字 */
 .bulk a.btn { text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; }   /* SMS・LINE のリンクをボタンの見た目に（下線・青い文字をやめる） */
 .bulk a.btn--primary { color: var(--cream); }   /* SMS（こげ茶のボタン）の文字はクリーム */
+
+/* ---------- 並び順（2026年12月20日。components/order-editor.js） ---------- */
+.order-edit { display: flex; flex-direction: column; gap: 10px; }   /* 入れ物 */
+.order-edit__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }   /* 並び順の一覧 */
+.order-edit__row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 10px; background: var(--surface-2); }   /* 1人の行 */
+.order-edit__num { width: 24px; text-align: right; color: var(--ink-3); font-size: 13px; }   /* 番号 */
+.order-edit__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* 名前 */
+.order-edit__row .btn--tiny { min-width: 34px; min-height: 34px; }   /* ↑↓× を押しやすく */
+.order-edit .badge { color: #fff; }   /* 社員の印 */

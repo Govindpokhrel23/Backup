@@ -18,6 +18,8 @@ import { CONFIG } from "../config.js";   // 設定を読む
 import { state, isDeveloper } from "../store.js";   // アプリの状態・開発者か調べる道具を読む
 import { screenHeader } from "../components/header.js";   // 見出しの部品を読む
 import { bulkRegister } from "../components/bulk-register.js";   // まとめて登録の部品を読む（2026年11月22日）
+import { orderEditor } from "../components/order-editor.js";   // 並び順の部品を読む（2026年12月20日）
+import { sortMembers } from "../lib/member-order.js";   // 人の並び順の道具を読む（2026年12月20日）
 
 /** 順番の呼び方 */
 const rankWord = (rank) => ({ 1: "メイン", 2: "2nd", 3: "3rd" }[rank] || "");   // 順位の文字（1→メイン）
@@ -32,6 +34,7 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
   const stores = state.stores.filter((store) => store.active !== false);   // 営業中の店舗
   let editing = null;      // 直している店員（新しく作る時は "new"）
   let bulkBox = null;      // まとめて登録の部品（開いている時だけ。描きなおしても中身が消えないように取っておく）
+  let orderBox = null;     // 並び順の部品（開いている時だけ。2026年12月20日）
 
   draw();   // はじめに描く
 
@@ -45,6 +48,7 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
       }),
       createElement("div", { class: "screen-body" },   // 本文
         bulkBox || createElement("button", { class: "btn btn--dashed bulk__open", onclick: openBulk }, "📋 アンケートからまとめて登録"),   // まとめて登録（開いていればその部品）
+        orderBox || createElement("button", { class: "btn btn--dashed bulk__open", onclick: openOrder }, "↕ 並び順（紙のシフト表と同じ順番にする）"),   // 並び順（開いていればその部品）
         editing ? form(editing === "new" ? null : members.find((member) => member.id === editing)) : null,   // 編集中なら入力の所
         ...["shain", "full", "baito"].map((kind) => group(kind)),   // 社員・フル・バイトのまとまり
         helpers(),   // 応援に来られる人
@@ -64,9 +68,21 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
     draw();   // 描く
   }
 
+  /** 並び順を開く（この店舗がメインの人。2026年12月20日） */
+  function openOrder() {   // 並び順を開く関数
+    editing = null;   // 1人ずつの編集は閉じる
+    const here = members.filter((member) => member.rankHere === 1 && member.active && !member.developer);   // この店舗の、働いている人
+    orderBox = orderEditor({   // 部品を作る
+      storeName: stores.find((store) => store.id === state.storeId)?.name || "",   // 店舗の名前
+      members: here,   // 並べる人
+      onClose: async () => { orderBox = null; members = await api.listMembers(); draw(); },   // 閉じたら読みなおす
+    });
+    draw();   // 描く
+  }
+
   /** 立場ごとのまとまり（社員を上に）。この店舗がメインの人だけ */
   function group(kind) {   // 立場ごとのまとまりを作る関数
-    const list = members.filter((member) => member.kind === kind && member.rankHere === 1);   // その立場の人（この店舗がメイン）
+    const list = sortMembers(members.filter((member) => member.kind === kind && member.rankHere === 1));   // その立場の人（この店舗がメイン。並び順のとおり）
     if (!list.length) return null;   // いなければ出さない
     return createElement("section", { class: "card" },   // カード
       createElement("h2", { class: "card__title" }, `${CONFIG.KIND_LABEL[kind]}（${list.length}人）`),   // 見出し（人数）

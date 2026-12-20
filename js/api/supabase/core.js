@@ -142,6 +142,7 @@ const memberMap = mapper([   // 店員の変換
   ["skills", "skills"], ["everyday", "everyday"], ["active", "active"], ["account", "account"],   // できること・毎日・休止・アカウント
   ["storeId", "main_store_id"], ["stores", "stores"],   // 所属店・働ける店舗
   ["developer", "developer"],   // 開発者か（2026年11月12日）
+  ["sortOrder", "sort_order"],   // 並び順（紙のシフト表と同じ順番。2026年11月22日）
 ]);
 export const memberFrom = memberMap.from;   // 店員：データベース → アプリ
 export const memberTo = memberMap.to;   // 店員：アプリ → データベース

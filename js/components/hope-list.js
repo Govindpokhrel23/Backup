@@ -12,6 +12,7 @@
 // ============================================================
 
 import { createElement } from "../lib/dom.js";   // 画面の部品を作る道具を読む
+import { sortMembers } from "../lib/member-order.js";   // 人の並び順（紙と同じ。2026年11月22日）
 import { label, today } from "../lib/date.js";   // 日付を「11/16（月）」にする道具を読む
 
 /** 閉じたかどうかを覚える名前 */
@@ -63,9 +64,9 @@ export function hopeList(props) {   // 希望の一覧を作る関数
   const groups = order   // 店舗ごとに
     .map((storeId) => ({ store: props.stores.find((store) => store.id === storeId), list: people.filter((member) => member.storeId === storeId) }))   // その店舗がメインの人
     .filter((group) => group.store && group.list.length)   // いない店舗は出さない
-    .map((group) => ({ ...group, list: group.list.sort((memberA, memberB) => kindRank(memberA) - kindRank(memberB) || String(memberA.loginId || "").localeCompare(String(memberB.loginId || ""), "ja", { numeric: true })) }));   // 社員 → バイト（同じ中はログインIDの順。紙の形・シフトの表と同じ並び。2026年11月22日）
+    .map((group) => ({ ...group, list: sortMembers(group.list) }));   // いつも同じ順番（店長が決めた紙の順。まだ決めていない人は下。lib/member-order.js）
 
-  const box = createElement("details", { class: "card hope-list", open: readOpen() || null },   // 開け閉めできるカード
+  const box = createElement("details", { class: "card hope-list", open: (props.open ?? readOpen()) || null },   // 開け閉めできるカード（props.open が true ならいつも開く。2026年12月20日）
     createElement("summary", { class: "hope-list__summary" },   // 見出し（押すと開け閉め）
       createElement("strong", null, "希望の一覧"),   // タイトル
       createElement("span", { class: "home-muted" }, `出した人 ${sentCount}/${people.length}人`)),   // 出した人の数
@@ -104,7 +105,3 @@ function dayClass(date) {   // 曜日の色の class を出す関数
   return weekday === 0 ? "is-sun" : weekday === 6 ? "is-sat" : "";   // 日曜・土曜・平日
 }
 
-/** 並べる順番（社員 → それ以外） */
-function kindRank(member) {   // 立場の順番を出す関数
-  return member.kind === "shain" ? 0 : 1;   // 社員が先（フルとバイトは同じなかま。2026年11月22日：紙の形と同じ並びに）
-}

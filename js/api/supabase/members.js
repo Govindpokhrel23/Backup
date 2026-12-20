@@ -66,7 +66,7 @@ export const membersApi = {   // 店員の窓口
   /** 店員の情報を変える（店長） */
   async saveMember(member) {   // 店員を保存する関数
     await requireManager();   // 店長でなければ止める
-    const { rankHere, loginId, companyId, account, ...clean } = member;   // 画面用・変えないものは外す
+    const { rankHere, loginId, companyId, account, sortOrder, ...clean } = member;   // 画面用・変えないものは外す（並び順は「並び順」の画面だけで変える）
     const main = clean.stores?.find((storeRank) => storeRank.rank === 1);                 // メインの店舗
     if (main) clean.storeId = main.storeId;   // 順位1の店を所属店にする
     const client = await supabaseClient();   // Supabase の道具
@@ -78,6 +78,22 @@ export const membersApi = {   // 店員の窓口
     await requireManager();   // 店長でなければ止める
     const client = await supabaseClient();   // Supabase の道具
     return must(await client.rpc("issue_login_code", { p_member_id: memberId }));   // 新しい初回コードを返す
+  },
+
+  /**
+   * 並び順を決める（店長）。ids の順に 1, 2, 3… を入れる（紙のシフト表と同じ順番。2026年11月22日）
+   * clear の人は順番を消す（いちばん下にもどす）。どちらにも入っていない人は変えない
+   * @param {string[]} ids 上から順の店員の ID
+   * @param {string[]} [clear] 順番を消す店員の ID
+   */
+  async saveMemberOrder(ids, clear = []) {   // 並び順を保存する関数
+    const boss = await requireManager();   // 店長でなければ止める
+    const client = await supabaseClient();   // Supabase の道具
+    for (const [index, id] of ids.entries()) {   // 上から1人ずつ
+      must(await client.from("members").update({ sort_order: index + 1 }).eq("id", id).eq("company_id", boss.companyId));   // 同じ会社の人だけ、順番を入れる
+    }
+    if (clear.length) must(await client.from("members").update({ sort_order: null }).in("id", clear).eq("company_id", boss.companyId));   // 外した人は順番を消す
+    return true;   // できた
   },
 
   /**

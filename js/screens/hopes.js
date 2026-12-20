@@ -86,7 +86,7 @@ export async function renderHopes(app) {   // 希望の画面を描く関数
       createElement("div", { class: "screen-body" },   // 本文
         period ? weekNav() : createElement("div", { class: "card home-muted" }, "まだ週がありません。シフト作成を開くと、受付が始まります"),   // 週がなければ案内
         period ? statusLine() : null,   // 受付の状態・出した人の数
-        period ? (view === "paper" ? paperBody() : hopeList({ dates: datesOf(period), members, availabilities: hopes, stores: state.stores, storeId: state.storeId })) : null,   // 一覧か、日ごと
+        period ? (view === "paper" ? paperBody() : hopeList({ dates: datesOf(period), members, availabilities: hopes, stores: state.stores, storeId: state.storeId, open: true })) : null,   // 一覧か、日ごと
       ),
     );
   }

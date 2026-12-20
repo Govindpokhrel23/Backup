@@ -232,7 +232,7 @@ export const mockApi = {   // テスト版の窓口（Supabase 版と同じ関�
     requireManager(data);   // 店長でなければ止める
     const index = data.members.findIndex((eachMember) => eachMember.id === member.id);   // その店員の場所（何番目か）
     if (index < 0) return fail("店員が見つかりません");   // いなければ止める
-    const { rankHere, ...clean } = member;          // 画面用の rankHere は保存しない
+    const { rankHere, sortOrder, ...clean } = member;          // 画面用の rankHere は保存しない（並び順は「並び順」の画面だけで変える）
     data.members[index] = { ...data.members[index], ...clean };   // 上書き
     // メインの店舗（rank 1）を storeId にもそろえる
     const main = data.members[index].stores?.find((storeRank) => storeRank.rank === 1);   // 順位1の店
@@ -250,6 +250,16 @@ export const mockApi = {   // テスト版の窓口（Supabase 版と同じ関�
     if (user.account === "none") user.account = "invited";      // アカウントなしの人に、はじめてコードを出した
     save(data);   // 保存
     return reply({ loginId: user.loginId, code });   // IDとコードを返す
+  },
+
+  /** 並び順を決める（店長）。ids の順に 1, 2, 3…（紙のシフト表と同じ順番。2026年11月22日） */
+  async saveMemberOrder(ids, clear = []) {   // 並び順を保存する関数（clear の人は順番を消す）
+    const data = load();   // 保存してあるデータを読む
+    requireManager(data);   // 店長でなければ止める
+    ids.forEach((id, index) => { const member = data.members.find((each) => each.id === id); if (member) member.sortOrder = index + 1; });   // 上から順番を入れる
+    clear.forEach((id) => { const member = data.members.find((each) => each.id === id); if (member) member.sortOrder = null; });   // 外した人は順番を消す
+    save(data);   // 保存
+    return reply(true);   // できた
   },
 
   /** 最初のパスワード（電話番号の下4けた）を決める（店長。2026年11月22日） */
