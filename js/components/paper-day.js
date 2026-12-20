@@ -14,7 +14,7 @@
 // ============================================================
 
 import { toDate } from "../lib/date.js";   // 日付の道具を読む
-import { sortMembers, leadingShain } from "../lib/member-order.js";   // 人の並び順（紙と同じ。2026年11月22日）
+import { sortMembers, leadingShain, orderAt } from "../lib/member-order.js";   // 人の並び順（紙と同じ。2026年11月22日）
 import { workedMinutes } from "../lib/labor.js";   // 働いた時間（休憩を引く）の道具を読む
 import { roleMarks } from "../lib/roles.js";   // 立ち上げ・締めの印を出す道具を読む（2026年11月22日）
 
@@ -198,10 +198,14 @@ export function paperDay(props) {   // 1日の枠を作る関数
  * @param {object[]} members 店員
  * @returns {{rows:object[], split:number}}
  */
-export function paperRows(members) {   // 並べる順を決める関数
-  // いつも同じ順番にする：店長が「並び順」で決めた順（紙と同じ）→ まだ決めていない人は下（lib/member-order.js。2026年11月22日）
-  // その店の人が先、応援の人はそのあと
-  const own = sortMembers(members.filter((member) => (member.rankHere ?? 1) === 1));   // その店の人
-  const helpers = sortMembers(members.filter((member) => (member.rankHere ?? 1) !== 1));   // 応援の人
-  return { rows: [...own, ...helpers], split: leadingShain(own) };   // 上の社員のあとに太い線
+export function paperRows(members, storeId) {   // 並べる順を決める関数
+  // いつも同じ順番にする（2026年12月20日：店舗ごとの並び順。lib/member-order.js）
+  //   ① その店舗の並び順が決めてある人（紙と同じ順）
+  //   ② まだ決めていない、その店の人 → ③ まだ決めていない応援の人（どちらも、社員が上・あとは ID の順）
+  const has = (member) => storeId && orderAt(member, storeId) !== null;   // 並び順があるか
+  const ordered = sortMembers(members.filter(has), storeId);   // ① 決めてある人
+  const own = sortMembers(members.filter((member) => !has(member) && (member.rankHere ?? 1) === 1));   // ② その店の人
+  const helpers = sortMembers(members.filter((member) => !has(member) && (member.rankHere ?? 1) !== 1));   // ③ 応援の人
+  const rows = [...ordered, ...own, ...helpers];   // 上から
+  return { rows, split: leadingShain(rows) };   // 上の社員のあとに太い線
 }

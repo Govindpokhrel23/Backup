@@ -51,7 +51,7 @@ export function printWeek(props) {   // 週のシフト表を印刷する関数
   }
   // 社員を上、バイトを下。その週に1回も入っていない応援の人は出さない
   const shown = props.members.filter((member) => (member.rankHere ?? 1) === 1 || props.assignments.some((shift) => shift.memberId === member.id));   // 表に出す人（その店の人か、入っている人）
-  const { rows, split } = paperRows(shown);   // 社員を上に並べた順と、社員の人数
+  const { rows, split } = paperRows(shown, props.storeId);   // 並び順（その店舗の紙と同じ順。2026年12月20日）と、社員の人数
   const year = toDate(props.dates[0]).getFullYear();   // 年
 
   mount(area,   // 印刷用の場所に入れる
@@ -103,7 +103,7 @@ export function printHopes(props) {   // 希望を印刷する関数
     area = createElement("div", { id: "print-area" });   // 作る
     document.body.appendChild(area);   // ページに置く
   }
-  const { rows, split } = paperRows(props.members);   // いつも同じ順番
+  const { rows, split } = paperRows(props.members, props.storeId);   // いつも同じ順番（その店舗の紙と同じ順）
   const year = toDate(props.dates[0]).getFullYear();   // 年
   mount(area,   // 印刷用の場所に入れる
     createElement("div", { class: "paper" },   // 紙1枚

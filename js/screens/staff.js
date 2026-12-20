@@ -71,8 +71,9 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
   /** 並び順を開く（この店舗がメインの人。2026年12月20日） */
   function openOrder() {   // 並び順を開く関数
     editing = null;   // 1人ずつの編集は閉じる
-    const here = members.filter((member) => member.rankHere === 1 && member.active && !member.developer);   // この店舗の、働いている人
+    const here = members.filter((member) => member.active && !member.developer);   // この店舗で働ける人（メイン・応援）
     orderBox = orderEditor({   // 部品を作る
+      storeId: state.storeId,   // 店舗
       storeName: stores.find((store) => store.id === state.storeId)?.name || "",   // 店舗の名前
       members: here,   // 並べる人
       onClose: async () => { orderBox = null; members = await api.listMembers(); draw(); },   // 閉じたら読みなおす
@@ -82,7 +83,7 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
 
   /** 立場ごとのまとまり（社員を上に）。この店舗がメインの人だけ */
   function group(kind) {   // 立場ごとのまとまりを作る関数
-    const list = sortMembers(members.filter((member) => member.kind === kind && member.rankHere === 1));   // その立場の人（この店舗がメイン。並び順のとおり）
+    const list = sortMembers(members.filter((member) => member.kind === kind && member.rankHere === 1), state.storeId);   // その立場の人（この店舗がメイン。この店舗の並び順のとおり）
     if (!list.length) return null;   // いなければ出さない
     return createElement("section", { class: "card" },   // カード
       createElement("h2", { class: "card__title" }, `${CONFIG.KIND_LABEL[kind]}（${list.length}人）`),   // 見出し（人数）

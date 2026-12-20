@@ -14,6 +14,7 @@ import { api } from "../api/index.js";   // データの窓口を読む
 import { state, activeStores } from "../store.js";   // アプリの状態・店舗の一覧を読む
 import { screenHeader } from "../components/header.js";   // 見出しの部品を読む
 import { paperDay, paperRows } from "../components/paper-day.js";   // 紙のシフト表と同じ1日の枠を読む（2026年11月22日）
+import { orderAt } from "../lib/member-order.js";   // その店舗の並び順（2026年12月20日）
 import { dayList } from "../components/day-list.js";   // 1日の一覧の部品を読む
 import { weekLabel, weekShort, datesOf } from "../lib/period.js";   // 週の表示の道具を読む
 import { label, today, dayType } from "../lib/date.js";   // 日付の道具を読む
@@ -112,7 +113,7 @@ export async function renderPublished(app) {   // 公開シフトの画面を描
    * 氏名・時刻。勤務は線（< >）、休憩は ○、立ち上げ「立」・締め「締」。自分の行はうすい黄色
    */
   function paperDayCard() {   // 1日のカードを作る関数
-    const { rows, split } = paperRows(shownMembers());   // 社員が上
+    const { rows, split } = paperRows(shownMembers(), storeId);   // 社員が上
     return createElement("section", { class: "card card--tight paper-day" },   // カード
       paperDay({ date, rows, split, work: assignments, color: true, selectedId: state.user.id, width: 64, rowH: 4.6, font: 2.5, total: false, hoursOf }),   // 1日の枠（トータル時間なし）
       paperLegend(),   // 色と印の説明
@@ -132,7 +133,7 @@ export async function renderPublished(app) {   // 公開シフトの画面を描
 
   /** 表に出す人：この店の人と、この週に入っている応援の人（休止中はのぞく） */
   function shownMembers() {   // 出す人を決める関数
-    return members.filter((member) => member.active && ((member.rankHere ?? 1) === 1 || assignments.some((shift) => shift.memberId === member.id)));   // 出す人
+    return members.filter((member) => member.active && ((member.rankHere ?? 1) === 1 || orderAt(member, storeId) !== null || assignments.some((shift) => shift.memberId === member.id)));   // 出す人（その店の人・その店の紙に名前がある人・入っている応援の人）
   }
 
   /** その日の営業時間（「立」「締」の印に使う） */
@@ -145,7 +146,7 @@ export async function renderPublished(app) {   // 公開シフトの画面を描
    * この店の人みんな（いつも同じ順番）＋この週に入っている応援の人。日を押すと、その日の「日」の見方へ
    */
   function paperWeekCard() {   // 1週間のカードを作る関数
-    const { rows, split } = paperRows(shownMembers());   // 出す人（この店の人みんな＋入っている応援の人。いつも同じ順番。2026年11月22日）
+    const { rows, split } = paperRows(shownMembers(), storeId);   // 出す人（この店の人みんな＋入っている応援の人。いつも同じ順番。2026年11月22日）
     return createElement("div", { class: "paper-week" },   // 入れ物
       paperLegend(),   // 色と印の説明
       datesOf(period).map((eachDate) => createElement("section", { class: `card card--tight paper-day${eachDate === today() ? " is-today" : ""}`, onclick: () => { date = eachDate; view = "day"; saveView("day"); draw(); window.scrollTo(0, 0); } },   // 1日（押すとその日へ）

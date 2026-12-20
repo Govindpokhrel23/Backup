@@ -13,6 +13,7 @@
 
 import { createElement } from "../lib/dom.js";   // 画面の部品を作る道具を読む
 import { sortMembers } from "../lib/member-order.js";   // 人の並び順（紙と同じ。2026年11月22日）
+import { paperRows } from "./paper-day.js";   // 紙の表と同じ並べ方（2026年12月20日）
 import { label, today } from "../lib/date.js";   // 日付を「11/16（月）」にする道具を読む
 
 /** 閉じたかどうかを覚える名前 */
@@ -61,10 +62,13 @@ export function hopeList(props) {   // 希望の一覧を作る関数
 
   // 店舗ごとに分ける（今の店舗がいちばん上）
   const order = [props.storeId, ...props.stores.map((store) => store.id).filter((id) => id !== props.storeId)];   // 店舗の順番
-  const groups = order   // 店舗ごとに
-    .map((storeId) => ({ store: props.stores.find((store) => store.id === storeId), list: people.filter((member) => member.storeId === storeId) }))   // その店舗がメインの人
-    .filter((group) => group.store && group.list.length)   // いない店舗は出さない
-    .map((group) => ({ ...group, list: sortMembers(group.list) }));   // いつも同じ順番（店長が決めた紙の順。まだ決めていない人は下。lib/member-order.js）
+  // props.flat の時（みんなの希望の画面）：店舗で分けず、この店舗の紙と同じ順番に1つで並べる（2026年12月20日）
+  const groups = props.flat   // 1つにするか
+    ? [{ store: props.stores.find((store) => store.id === props.storeId), list: paperRows(people, props.storeId).rows }].filter((group) => group.store && group.list.length)   // この店舗の並び順
+    : order   // 店舗ごとに
+      .map((storeId) => ({ store: props.stores.find((store) => store.id === storeId), list: people.filter((member) => member.storeId === storeId) }))   // その店舗がメインの人
+      .filter((group) => group.store && group.list.length)   // いない店舗は出さない
+      .map((group) => ({ ...group, list: sortMembers(group.list, group.store.id) }));   // いつも同じ順番（その店舗の紙の順。まだ決めていない人は下。lib/member-order.js）
 
   const box = createElement("details", { class: "card hope-list", open: (props.open ?? readOpen()) || null },   // 開け閉めできるカード（props.open が true ならいつも開く。2026年12月20日）
     createElement("summary", { class: "hope-list__summary" },   // 見出し（押すと開け閉め）

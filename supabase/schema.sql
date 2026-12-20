@@ -64,8 +64,6 @@ create table if not exists members (   -- 店員の表
 );
 -- 開発者アカウント（アプリを直す人。2026年11月12日）：店長と同じことができるが、シフト・店員の一覧には出ない
 alter table members add column if not exists developer boolean not null default false;   -- 開発者なら true
--- 並び順（2026年11月22日）：希望の一覧・紙の形の表で、紙のシフト表と同じ順番に並べる。空の人（新しい人）はいちばん下
-alter table members add column if not exists sort_order integer;   -- 上から何番目か（空＝まだ決めていない）
 
 
 -- 人ごとのルール（店長だけ）

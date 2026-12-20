@@ -219,15 +219,15 @@ test("働き方のルール：時給と一緒に、18歳未満・月の上限・
   assert.ok((await api.listAssignmentsByDates(d0, d0, [ctx.a.id])).every((shift) => shift.memberId === ctx.a.id));   // 日付と人でしぼって読める
 });
 
-test("並び順：店長が決めた順に並び、外した人は順番が消えていちばん下（2026年12月20日）", { skip }, async () => {   // テスト：並び順
-  const { sortMembers } = await import("../js/lib/member-order.js");   // 並べる道具
-  await api.saveMemberOrder([ctx.b.id, ctx.a.id]);   // B を1番、A を2番に
-  let list = sortMembers((await api.listMembers(ctx.F)).filter((member) => [ctx.a.id, ctx.b.id].includes(member.id)));   // 2人を並べる
+test("並び順（店舗ごと）：店長が決めた順に並び、外した人は順番が消えていちばん下（2026年12月20日）", { skip }, async () => {   // テスト：並び順
+  const { sortMembers, orderAt } = await import("../js/lib/member-order.js");   // 並べる道具
+  await api.saveMemberOrder(ctx.F, [ctx.b.id, ctx.a.id]);   // 福釜：B を1番、A を2番に
+  let list = sortMembers((await api.listMembers(ctx.F)).filter((member) => [ctx.a.id, ctx.b.id].includes(member.id)), ctx.F);   // 2人を並べる
   assert.deepEqual(list.map((member) => member.id), [ctx.b.id, ctx.a.id]);   // 決めた順
-  await api.saveMemberOrder([ctx.a.id], [ctx.b.id]);   // A だけ1番、B は外す
+  await api.saveMemberOrder(ctx.F, [ctx.a.id], [ctx.b.id]);   // A だけ1番、B は外す
   list = await api.listMembers(ctx.F);   // 読みなおす
-  assert.equal(list.find((member) => member.id === ctx.b.id).sortOrder, null);   // B は順番なし（いちばん下）
-  assert.equal(list.find((member) => member.id === ctx.a.id).sortOrder, 1);   // A は1番
+  assert.equal(orderAt(list.find((member) => member.id === ctx.b.id), ctx.F), null);   // B は順番なし（いちばん下）
+  assert.equal(orderAt(list.find((member) => member.id === ctx.a.id), ctx.F), 1);   // A は1番
 });
 
 test("プッシュ通知の宛先：自分のスマホの分だけ登録でき、ほかの人からは見えない", { skip }, async () => {   // テスト：通知の宛先

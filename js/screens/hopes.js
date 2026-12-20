@@ -25,6 +25,7 @@ import { printHopes } from "../components/print-week.js";   // 希望を印刷�
 import { STATUS_LABEL, weekShort, datesOf, deadlineLabel, pendingPeriod } from "../lib/period.js";   // 週の道具を読む
 import { today, dayType, toDate, toIso, addDays, mondayOf } from "../lib/date.js";   // 日付の道具を読む
 import { CONFIG } from "../config.js";   // 設定を読む（何か月先まで出せるか）
+import { orderAt } from "../lib/member-order.js";   // その店舗の並び順（2026年12月20日）
 import { hoursOn } from "../lib/store-hours.js";   // その日の営業時間の道具を読む
 
 /** 見方を覚える名前（このスマホに） */
@@ -66,6 +67,11 @@ export async function renderHopes(app) {   // 希望の画面を描く関数
     hopes = await api.listAvailabilities(period.id);   // その週の希望
   }
 
+  /** 出す人：この店舗がメインの人 ＋ この店舗の紙に名前がある応援の人（並び順がある人。2026年12月20日） */
+  function shown() {   // 出す人を決める関数
+    return members.filter((member) => (member.rankHere ?? 1) === 1 || orderAt(member, state.storeId) !== null);   // メインか、この店の並び順がある人
+  }
+
   /** その日の営業時間（「いつでもOK」の線のはば） */
   function hoursOf(date) {   // 営業時間を出す関数
     return hoursOn(storeHours, date, dayType(date, holidays));   // その日の営業時間
@@ -86,7 +92,7 @@ export async function renderHopes(app) {   // 希望の画面を描く関数
       createElement("div", { class: "screen-body" },   // 本文
         period ? weekNav() : createElement("div", { class: "card home-muted" }, "まだ週がありません。シフト作成を開くと、受付が始まります"),   // 週がなければ案内
         period ? statusLine() : null,   // 受付の状態・出した人の数
-        period ? (view === "paper" ? paperBody() : hopeList({ dates: datesOf(period), members, availabilities: hopes, stores: state.stores, storeId: state.storeId, open: true })) : null,   // 一覧か、日ごと
+        period ? (view === "paper" ? paperBody() : hopeList({ dates: datesOf(period), members: shown(), availabilities: hopes, stores: state.stores, storeId: state.storeId, open: true, flat: true })) : null,   // 一覧か、日ごと
       ),
     );
   }
@@ -112,13 +118,13 @@ export async function renderHopes(app) {   // 希望の画面を描く関数
       createElement("span", { class: "home-muted" }, `締切 ${deadlineLabel(period)}`),   // 締切
       createElement("button", { class: "btn btn--small", onclick: () => printHopes({   // 印刷
         storeName: state.stores.find((store) => store.id === state.storeId)?.name || "",   // 店舗の名前
-        dates: datesOf(period), members: members.filter((member) => (member.rankHere ?? 1) === 1), availabilities: hopes, hoursOf,   // 7日・この店の人・希望・営業時間
+        dates: datesOf(period), members: shown(), availabilities: hopes, hoursOf, storeId: state.storeId,   // 7日・出す人・希望・営業時間・店舗（並び順）
       }) }, "印刷"));   // ボタンの文字
   }
 
   /** 日ごと：紙のシフト表と同じ1日の枠を7つ（出していない人は空欄） */
   function paperBody() {   // 日ごとの見方を作る関数
-    const { rows, split } = paperRows(members.filter((member) => (member.rankHere ?? 1) === 1));   // この店の人（いつも同じ順番）
+    const { rows, split } = paperRows(shown(), state.storeId);   // 出す人（その店舗の紙と同じ順番）
     return createElement("div", { class: "paper-week" },   // 入れ物
       createElement("div", { class: "wk-legend" },   // 記号の説明
         createElement("span", { class: "wk-legend__item" }, createElement("span", { class: "paper-key paper-key--hope" }), "時間指定"),   // 緑の線

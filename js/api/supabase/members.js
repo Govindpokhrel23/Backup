@@ -11,6 +11,7 @@ import {   // Supabase の道具を読む
   memberFrom, memberTo, companyMembers, companyStores, canWorkAt, rankAt,   // 店員の形の変換・会社の店員と店舗・働ける店と順位
 } from "./core.js";   // 読む元
 import { callWorker } from "./worker-call.js";   // Worker に送る道具を読む（2026年11月22日）
+import { withOrder } from "../../lib/member-order.js";   // 並び順を入れる道具を読む（2026年12月20日）
 
 /** 画面の関数（supabase-api.js で合体する） */
 export const membersApi = {   // 店員の窓口
@@ -66,7 +67,7 @@ export const membersApi = {   // 店員の窓口
   /** 店員の情報を変える（店長） */
   async saveMember(member) {   // 店員を保存する関数
     await requireManager();   // 店長でなければ止める
-    const { rankHere, loginId, companyId, account, sortOrder, ...clean } = member;   // 画面用・変えないものは外す（並び順は「並び順」の画面だけで変える）
+    const { rankHere, loginId, companyId, account, ...clean } = member;   // 画面用・変えないものは外す
     const main = clean.stores?.find((storeRank) => storeRank.rank === 1);                 // メインの店舗
     if (main) clean.storeId = main.storeId;   // 順位1の店を所属店にする
     const client = await supabaseClient();   // Supabase の道具
@@ -81,18 +82,23 @@ export const membersApi = {   // 店員の窓口
   },
 
   /**
-   * 並び順を決める（店長）。ids の順に 1, 2, 3… を入れる（紙のシフト表と同じ順番。2026年11月22日）
-   * clear の人は順番を消す（いちばん下にもどす）。どちらにも入っていない人は変えない
+   * 並び順を決める（店長。店舗ごと）。ids の順に、その店舗の順番 1, 2, 3… を入れる（紙のシフト表と同じ。2026年12月20日）
+   * 順番は店員の stores（行ける店舗）の中に入れる。その店舗に行けない人なら、行ける店舗に足す
+   * clear の人は、その店舗の順番を消す（いちばん下にもどす）
+   * @param {string} storeId 店舗
    * @param {string[]} ids 上から順の店員の ID
    * @param {string[]} [clear] 順番を消す店員の ID
    */
-  async saveMemberOrder(ids, clear = []) {   // 並び順を保存する関数
-    const boss = await requireManager();   // 店長でなければ止める
+  async saveMemberOrder(storeId, ids, clear = []) {   // 並び順を保存する関数
+    await requireManager();   // 店長でなければ止める
     const client = await supabaseClient();   // Supabase の道具
-    for (const [index, id] of ids.entries()) {   // 上から1人ずつ
-      must(await client.from("members").update({ sort_order: index + 1 }).eq("id", id).eq("company_id", boss.companyId));   // 同じ会社の人だけ、順番を入れる
+    const everyone = await companyMembers();   // 会社の店員（同じ会社の人だけ変える）
+    const changes = [...ids.map((id, index) => [id, index + 1]), ...clear.map((id) => [id, null])];   // [だれ, 順番]
+    for (const [id, order] of changes) {   // 1人ずつ
+      const member = everyone.find((each) => each.id === id);   // その店員
+      if (!member) continue;   // ほかの会社の人・いない人は飛ばす
+      must(await client.from("members").update({ stores: withOrder(member.stores, storeId, order) }).eq("id", id));   // 行ける店舗の一覧に順番を入れて保存
     }
-    if (clear.length) must(await client.from("members").update({ sort_order: null }).in("id", clear).eq("company_id", boss.companyId));   // 外した人は順番を消す
     return true;   // できた
   },
 
