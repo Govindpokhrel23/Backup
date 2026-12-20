@@ -75,10 +75,13 @@ function totalText(minutes) {   // 時間を短い文字にする関数
  * @param {boolean}  [props.mm]        印刷用（大きさを mm で決める）
  * @param {boolean}  [props.total]     右に「トータル時間」の列を出すか（はじめは出す）
  * @param {(date:string)=>({open:number,close:number}|null)} [props.hoursOf] その日の営業時間（「立」「締」の印に使う）
+ * @param {string} [props.storeId] 店舗（あれば、名前の前にその店舗のシフト番号を出す。2026年12月20日）
  * @returns {SVGSVGElement} 枠の絵
  */
 export function paperDay(props) {   // 1日の枠を作る関数
   const W = props.width ?? 67;   // 枠の横
+  /** 名前の欄の文字：その店舗のシフト番号（あれば）＋シフトの名前（例「5 加藤(さ)」。2026年12月20日） */
+  const nameLabel = (member) => { const number = props.storeId ? orderAt(member, props.storeId) : null; return number ? `${number} ${shiftName(member)}` : shiftName(member); };   // 名前の欄の文字
   const NAME_W = W * 0.19;   // 氏名の列
   const TOTAL_W = props.total === false ? 0 : W * 0.09;   // トータル時間の列（出さない時は 0）
   const HEAD_H = 9;   // 上の見出し（日付・曜日＋時刻）
@@ -167,7 +170,7 @@ export function paperDay(props) {   // 1日の枠を作る関数
     const top = HEAD_H + index * rowH;   // 行の上
     const mid = top + rowH / 2;   // 行の真ん中
     root.append(svg("line", { x1: 0, y1: top + rowH, x2: W, y2: top + rowH, stroke: "#000", "stroke-width": 0.12 }));   // 行の下の線
-    root.append(svg("text", { x: 0.8, y: mid + font * 0.35, "font-size": font, "font-weight": index === mine ? 700 : null, textLength: [...shiftName(member)].length * font > NAME_W - 1.4 ? NAME_W - 1.4 : null, lengthAdjust: "spacingAndGlyphs" }, shiftName(member)));   // シフトの名前（苗字。長い名前は枠に入るよう縮める）
+    root.append(svg("text", { x: 0.8, y: mid + font * 0.35, "font-size": font, "font-weight": index === mine ? 700 : null, textLength: [...nameLabel(member)].length * font > NAME_W - 1.4 ? NAME_W - 1.4 : null, lengthAdjust: "spacingAndGlyphs" }, nameLabel(member)));   // シフト番号＋シフトの名前（苗字。長い名前は枠に入るよう縮める）
     if (props.hopes) { drawHope(member, mid); return; }   // 希望の枠なら、希望をかいて次の人へ（2026年11月22日）
     const shifts = props.work.filter((shift) => shift.memberId === member.id && shift.date === props.date).sort((first, second) => first.from - second.from);   // その人のその日の勤務
     let total = 0;   // その日の時間

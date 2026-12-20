@@ -21,6 +21,8 @@ import { bulkRegister } from "../components/bulk-register.js";   // まとめて
 import { orderEditor } from "../components/order-editor.js";   // 並び順の部品を読む（2026年12月20日）
 import { sortMembers } from "../lib/member-order.js";   // 人の並び順の道具を読む（2026年12月20日）
 import { shiftName } from "../lib/member-name.js";   // シフトに出す名前の道具を読む（2026年12月20日）
+import { orderAt } from "../lib/member-order.js";   // この店舗のシフト番号を読む道具（2026年12月20日）
+import { normalizeUserId, isUserId } from "../lib/user-id.js";   // ログインの ID の決まり（2026年12月20日）
 
 /** 順番の呼び方 */
 const rankWord = (rank) => ({ 1: "メイン", 2: "2nd", 3: "3rd" }[rank] || "");   // 順位の文字（1→メイン）
@@ -91,7 +93,7 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
       list.map((member) => createElement("button", { class: `staff-row ${member.active ? "" : "is-stopped"}`, onclick: () => { editing = member.id; draw(); window.scrollTo(0, 0); } },   // 1人ずつ（押すと編集）
         createElement("div", null,   // 1行目
           createElement("strong", null, member.name), " ",   // 名前
-          createElement("span", { class: "home-muted num" }, member.loginName ? `ID ${member.loginName}（${member.loginId}）` : `ID ${member.loginId}`),   // 自分で決めた ID（あれば）と数字の ID（2026年12月20日）
+          createElement("span", { class: "home-muted num" }, `${orderAt(member, state.storeId) ? `No.${orderAt(member, state.storeId)}　` : ""}ID ${member.loginName || member.loginId}`),   // シフト番号（この店舗）とログインの ID（なければ数字の ID。2026年12月20日）
           member.role === "manager" ? createElement("span", { class: "badge", style: { marginLeft: "6px" } }, "店長") : null,   // 店長の印
           !member.active ? createElement("span", { class: "badge", style: { marginLeft: "6px", background: "var(--danger)" } }, "停止中") : null,   // 停止中の印
           // シフト作成の「人を追加」で登録して、まだアカウント（ログイン）がない人（2026年11月5日）
@@ -129,6 +131,7 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
     // フォームの中の「今の入力」
     const draft = member   // 直している内容
       ? { ...member, skills: { ...member.skills }, rule: rules.find((rule) => rule.memberId === member.id)?.text || "",   // 今の情報・できること・メモ
+          shiftNo: orderAt(member, state.storeId) || "",   // この店舗のシフト番号（2026年12月20日）
           stores: (member.stores || [{ storeId: member.storeId, rank: 1 }]).map((storeRank) => ({ ...storeRank })),   // 働ける店舗
           hourly: wages.find((wage) => wage.memberId === member.id)?.hourly ?? 0,   // 時給
           transport: wages.find((wage) => wage.memberId === member.id)?.transport ?? 0,   // 交通費
@@ -136,7 +139,7 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
           minor: !!wages.find((wage) => wage.memberId === member.id)?.minor,                  // 18歳未満か
           monthHoursMax: wages.find((wage) => wage.memberId === member.id)?.monthHoursMax ?? "",   // 月の上限時間
           yearYenMax: wages.find((wage) => wage.memberId === member.id)?.yearYenMax ?? "" }       // 年の上限金額
-      : { name: "", shortName: "", kind: "baito", everyday: false, skills: { hall: 0, kitchen: 0, open: 0, close: 0 }, rule: "",   // 新しい人のはじめの内容
+      : { name: "", shortName: "", loginName: "", shiftNo: "", kind: "baito", everyday: false, skills: { hall: 0, kitchen: 0, open: 0, close: 0 }, rule: "",   // 新しい人のはじめの内容
           stores: [{ storeId: state.storeId, rank: 1 }], hourly: 1100, transport: 0, minor: false, monthHoursMax: "", yearYenMax: "" };   // 今の店舗がメイン・時給1100円
 
     const box = createElement("section", { class: "card staff-form" });   // フォームの入れ物
@@ -180,7 +183,13 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
       const name = createElement("input", { class: "input", value: draft.name, placeholder: "名前", oninput: (event) => { draft.name = event.target.value; } });   // 名前の欄
       return [   // 返す
         createElement("h2", { class: "card__title" }, member ? `${member.name} を直す` : "アカウントを作る"),   // 見出し
-        member ? createElement("div", { class: "home-muted" }, `ログインの ID：${member.loginName || "（まだ決めていない。名前で入れる）"}　／　数字の ID：${member.loginId}`) : null,   // 本人が決めた ID（店長が見られる。2026年12月20日）
+        // ログインの ID とシフト番号（店長が見て・変えられる。2026年12月20日）
+        createElement("div", { class: "time-range" },   // 横に並べる
+          createElement("label", { class: "field", style: { flex: 2 } }, "ログインの ID（英数字）",   // ログインの ID
+            createElement("input", { class: "input num", value: draft.loginName || "", placeholder: "例：fuku05", autocapitalize: "none", oninput: (event) => { draft.loginName = event.target.value; } })),   // 欄
+          createElement("label", { class: "field", style: { flex: 1 } }, "シフト番号",   // この店舗の番号
+            createElement("input", { class: "input num", type: "number", min: "1", value: draft.shiftNo ? String(draft.shiftNo) : "", placeholder: "下", oninput: (event) => { draft.shiftNo = event.target.value; } }))),   // 欄（空ならいちばん下）
+        member ? createElement("div", { class: "home-muted" }, `数字の ID：${member.loginId}　／　シフト番号はこの店舗の上から何番目か（変えるとほかの人は1つずつずれる）`) : null,   // 説明
         createElement("label", { class: "field" }, "名前（苗字 名前）", name),   // 名前（フルネーム）
         // シフトの表に出す名前（2026年12月20日）：空なら苗字。同じ苗字の人がいる時は 加藤(さ) のようにニックネームを決める
         createElement("label", { class: "field" }, "シフトに出す名前（空なら苗字。同じ苗字の人は 加藤(さ) のように）",   // シフトの名前
@@ -260,11 +269,13 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
     if (short || member?.shortName) data.shortName = short || null;   // 入れた時・消した時だけ送る（2026年12月20日）
     if (member) {   // 直す時
       await api.saveMember({ ...member, ...data });   // 店員を保存
+      if (!(await saveIdAndNumber(member, draft))) return;   // ログインの ID・シフト番号（だめなら止める。2026年12月20日）
       await api.saveMemberRule(member.id, draft.rule);   // メモを保存
       await api.saveWage(member.id, draft.hourly, draft.transport, draft);   // 時給とルールを保存
       toast("保存しました");   // お知らせ
     } else {   // 新しい時
       const { member: created, code } = await api.createMember(data);   // 作る
+      await saveIdAndNumber(created, draft);   // ログインの ID・シフト番号（2026年12月20日）
       await api.saveMemberRule(created.id, draft.rule);   // メモを保存
       await api.saveWage(created.id, draft.hourly, draft.transport, draft);   // 時給とルールを保存
       await showCode(created.name, created.loginId, code);   // 初回コードを見せる
@@ -274,6 +285,33 @@ export async function renderStaff(app) {   // スタッフの登録・設定の�
     wages = await api.listWages();   // 時給を読みなおす
     editing = null;   // 編集を閉じる
     draw();   // 描きなおす
+  }
+
+  /**
+   * ログインの ID とシフト番号を保存する（変わった時だけ。2026年12月20日）
+   * ・ID は Worker が「ほかの人が使っていないか」を確かめる
+   * ・シフト番号：この店舗の並び順で、その番号の場所に入れる（ほかの人は1つずつずれる）。空ならいちばん下
+   * @returns {Promise<boolean>} できたら true
+   */
+  async function saveIdAndNumber(member, draft) {   // ID と番号を保存する関数
+    try {   // 失敗したら知らせる
+      const nextId = normalizeUserId(draft.loginName);   // 新しい ID
+      if (nextId && nextId !== (member.loginName || "")) {   // 変わった時
+        if (!isUserId(nextId)) { toast("ID は半角の英字・数字で3〜20文字（英字を1つ以上）にしてください"); return false; }   // 形がちがう
+        await api.setLoginCode(member.id, undefined, nextId);   // 入れる
+      }
+      const wanted = Number(draft.shiftNo) || null;   // 新しい番号（空なら null）
+      if (wanted !== (orderAt(member, state.storeId) || null)) {   // 変わった時
+        const placed = sortMembers(members.filter((other) => other.id !== member.id && other.active && !other.developer && orderAt(other, state.storeId) !== null), state.storeId);   // ほかの、番号がある人（上から）
+        const ids = placed.map((other) => other.id);   // その順の ID
+        if (wanted) ids.splice(Math.min(wanted, ids.length + 1) - 1, 0, member.id);   // その番号の場所に入れる
+        await api.saveMemberOrder(state.storeId, ids, wanted ? [] : [member.id]);   // 保存（空なら番号を消す＝いちばん下）
+      }
+      return true;   // できた
+    } catch (error) {   // 失敗
+      toast(error.message);   // 理由
+      return false;   // できなかった
+    }
   }
 
   /**

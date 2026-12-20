@@ -23,3 +23,13 @@ export function normalizeUserId(value) {   // ID をそろえる関数
 export function isUserId(value) {   // 形を確かめる関数
   return USER_ID_PATTERN.test(normalizeUserId(value));   // 決まりに合うか
 }
+
+/**
+ * 店長が先に決める ID の見本（店舗の英字＋紙の番号2けた。例 fuku05）
+ * @param {string} prefix 店舗の英字（例 "fuku"）
+ * @param {number} number 紙の上から何番目か
+ * @returns {string}
+ */
+export function suggestUserId(prefix, number) {   // ID の見本を作る関数
+  return `${String(prefix || "s").toLowerCase()}${String(number).padStart(2, "0")}`;   // 英字＋2けた
+}

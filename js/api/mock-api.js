@@ -69,7 +69,7 @@ export const mockApi = {   // テスト版の窓口（Supabase 版と同じ関�
     const loginId = idOf(data, input);   // 名前なら ID にする
     const hit = (data.loginCodes || []).find((loginCode) => loginCode.loginId === loginId && loginCode.code === String(code) && !loginCode.used);   // 合っていて、まだ使っていないコード
     if (!hit) return fail("IDか初回コードが違います");   // ちがえば
-    return reply({ ok: true, loginId });   // 正しい
+    return reply({ ok: true, loginId, userId: data.members.find((member) => member.loginId === loginId)?.loginName || null });   // 正しい（先に決めた ID も返す）
   },
 
   async activate(input, code, password, userId = "") {   // 初回コードでパスワードを決める関数（ID の欄は名前でもよい。userId＝自分で決める ID）
@@ -281,18 +281,27 @@ export const mockApi = {   // テスト版の窓口（Supabase 版と同じ関�
   },
 
   /** 最初のパスワード（電話番号の下4けた）を決める（店長。2026年11月22日） */
-  async setLoginCode(memberId, code) {   // 最初のパスワードを決める関数
+  async setLoginCode(memberId, code, userId) {   // 最初のパスワード（と ID）を決める関数
     const data = load();   // 保存してあるデータを読む
     requireManager(data);   // 店長でなければ止める
-    if (!/^\d{4}$/.test(String(code))) return fail("最初のパスワードは数字4けたです");   // 4けただけ
     const user = data.members.find((member) => member.id === memberId);   // その店員
     if (!user) return fail("店員が見つかりません");   // いなければ止める
-    data.loginCodes = (data.loginCodes || []).filter((loginCode) => loginCode.loginId !== user.loginId);   // 前のコードを消す
-    data.loginCodes.push({ loginId: user.loginId, code: String(code), used: false });   // 4けたを初回コードにする
-    if (user.account === "none") user.account = "invited";   // 招待中にする
+    if (userId) {   // ID を入れる時（2026年12月20日）
+      const myId = normalizeUserId(userId);   // そろえる
+      if (!isUserId(myId)) return fail("ID は半角の英字・数字で3〜20文字（英字を1つ以上）にしてください");   // 形
+      if (data.members.some((member) => member.id !== memberId && member.loginName === myId)) return fail(`ID「${myId}」はもう使われています`);   // 使われている
+      user.loginName = myId;   // 入れる
+    }
+    if (code !== undefined && code !== null) {   // 最初のパスワードを入れる時
+      if (!/^\d{4}$/.test(String(code))) return fail("最初のパスワードは数字4けたです");   // 4けただけ
+      data.loginCodes = (data.loginCodes || []).filter((loginCode) => loginCode.loginId !== user.loginId);   // 前のコードを消す
+      data.loginCodes.push({ loginId: user.loginId, code: String(code), used: false });   // 4けたを初回コードにする
+      if (user.account === "none") user.account = "invited";   // 招待中にする
+    }
     save(data);   // 保存
-    return reply({ loginId: user.loginId });   // ID を返す
+    return reply({ loginId: user.loginId, userId: user.loginName || null });   // ID を返す
   },
+
 
   // ---------- 人ごとのルール（店長だけ） ----------
 

@@ -13,7 +13,7 @@
 
 import { createElement } from "../lib/dom.js";   // 画面の部品を作る道具を読む
 import { shiftName } from "../lib/member-name.js";   // シフトに出す名前（苗字・ニックネーム。2026年12月20日）
-import { sortMembers } from "../lib/member-order.js";   // 人の並び順（紙と同じ。2026年11月22日）
+import { sortMembers, orderAt } from "../lib/member-order.js";   // 人の並び順（紙と同じ。2026年11月22日）
 import { paperRows } from "./paper-day.js";   // 紙の表と同じ並べ方（2026年12月20日）
 import { label, today } from "../lib/date.js";   // 日付を「11/16（月）」にする道具を読む
 
@@ -88,7 +88,7 @@ export function hopeList(props) {   // 希望の一覧を作る関数
           createElement("tr", { class: "hope-list__store" }, createElement("th", { colspan: props.dates.length + 1 }, `${group.store.short}（${group.list.length}人）`)),   // 店舗の見出し（例「福釜（15人）」）
           group.list.map((member) => createElement("tr", null,   // 1人1行
             createElement("th", { class: "hope-list__name" },   // 名前
-              shiftName(member),   // シフトの名前（苗字・ニックネーム）
+              props.flat && orderAt(member, props.storeId) ? `${orderAt(member, props.storeId)} ` : "", shiftName(member),   // シフト番号（その店舗。2026年12月20日）＋シフトの名前（苗字・ニックネーム）
               member.kind !== "shain" && !sent(member) ? createElement("span", { class: "hope-list__miss" }, "未提出") : null),   // 出していない印
             props.dates.map((date) => {   // 7日
               const cell = cellOf(member, props.availabilities.find((hope) => hope.memberId === member.id && hope.date === date));   // マスの中身

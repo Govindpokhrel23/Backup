@@ -115,7 +115,7 @@ export async function renderPublished(app) {   // 公開シフトの画面を描
   function paperDayCard() {   // 1日のカードを作る関数
     const { rows, split } = paperRows(shownMembers(), storeId);   // 社員が上
     return createElement("section", { class: "card card--tight paper-day" },   // カード
-      paperDay({ date, rows, split, work: assignments, color: true, selectedId: state.user.id, width: 64, rowH: 4.6, font: 2.5, total: false, hoursOf }),   // 1日の枠（トータル時間なし）
+      paperDay({ date, rows, split, work: assignments, color: true, selectedId: state.user.id, width: 64, rowH: 4.6, font: 2.5, total: false, hoursOf, storeId }),   // 1日の枠（トータル時間なし）
       paperLegend(),   // 色と印の説明
     );
   }
@@ -150,7 +150,7 @@ export async function renderPublished(app) {   // 公開シフトの画面を描
     return createElement("div", { class: "paper-week" },   // 入れ物
       paperLegend(),   // 色と印の説明
       datesOf(period).map((eachDate) => createElement("section", { class: `card card--tight paper-day${eachDate === today() ? " is-today" : ""}`, onclick: () => { date = eachDate; view = "day"; saveView("day"); draw(); window.scrollTo(0, 0); } },   // 1日（押すとその日へ）
-        paperDay({ date: eachDate, rows, split, work: assignments, color: true, selectedId: state.user.id, width: 64, rowH: 4.2, font: 2.4, total: false, hoursOf }))),   // 1日の枠
+        paperDay({ date: eachDate, rows, split, work: assignments, color: true, selectedId: state.user.id, width: 64, rowH: 4.2, font: 2.4, total: false, hoursOf, storeId }))),   // 1日の枠
       createElement("div", { class: "home-muted wk__help" }, "日を押すと、その日だけを見られます。黄色の行が自分・緑の枠が今日です"),   // 使い方
     );
   }

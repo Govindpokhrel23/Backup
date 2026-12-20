@@ -60,7 +60,7 @@ export function printWeek(props) {   // 週のシフト表を印刷する関数
         createElement("span", { class: "paper__title" }, `コメダ珈琲　${props.storeName || ""}　週間勤務予定表　-${year}年-${props.draft ? "（下書き）" : ""}`),   // タイトル
         createElement("span", { class: "paper__company" }, "株式会社 21 CAFE")),   // 会社の名前
       createElement("div", { class: "paper__grid" },   // 8つの枠（4×2）
-        props.dates.map((date) => paperDay({ date, rows, split, work: props.assignments, width: BOX_W, height: BOX_H, mm: true })),   // 7日（白黒）
+        props.dates.map((date) => paperDay({ date, rows, split, work: props.assignments, width: BOX_W, height: BOX_H, mm: true, storeId: props.storeId })),   // 7日（白黒）
         noteBox(props.note)),   // 連絡事項
     ),
   );
@@ -111,7 +111,7 @@ export function printHopes(props) {   // 希望を印刷する関数
         createElement("span", { class: "paper__title" }, `コメダ珈琲　${props.storeName || ""}　希望シフト表　-${year}年-`),   // タイトル
         createElement("span", { class: "paper__company" }, "株式会社 21 CAFE")),   // 会社の名前
       createElement("div", { class: "paper__grid" },   // 8つの枠（4×2）
-        props.dates.map((date) => paperDay({ date, rows, split, work: [], hopes: props.availabilities, hoursOf: props.hoursOf, width: BOX_W, height: BOX_H, mm: true, total: false })),   // 7日（白黒）
+        props.dates.map((date) => paperDay({ date, rows, split, work: [], hopes: props.availabilities, hoursOf: props.hoursOf, width: BOX_W, height: BOX_H, mm: true, total: false, storeId: props.storeId })),   // 7日（白黒）
         hopeKeyBox()),   // 記号の説明
     ),
   );

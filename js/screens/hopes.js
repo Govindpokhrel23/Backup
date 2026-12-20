@@ -132,7 +132,7 @@ export async function renderHopes(app) {   // 希望の画面を描く関数
         createElement("span", { class: "wk-legend__item" }, "× 入れない・休み希望（赤）"),   // 赤い文字
         createElement("span", { class: "wk-legend__item" }, "空欄＝まだ出していない")),   // 空欄
       datesOf(period).map((date) => createElement("section", { class: `card card--tight paper-day${date === today() ? " is-today" : ""}` },   // 1日（今日は緑の枠）
-        paperDay({ date, rows, split, work: [], hopes, color: true, width: 64, rowH: 4.2, font: 2.4, total: false, hoursOf }))),   // 1日の枠（希望）
+        paperDay({ date, rows, split, work: [], hopes, color: true, width: 64, rowH: 4.2, font: 2.4, total: false, hoursOf, storeId: state.storeId }))),   // 1日の枠（希望）
     );
   }
 }

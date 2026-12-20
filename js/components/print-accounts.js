@@ -12,7 +12,7 @@ import { today, label } from "../lib/date.js";   // 日付の道具を読む
 
 /**
  * 一覧を印刷する
- * @param {{name:string, loginId:string, code:string, byPhone:boolean}[]} people 登録した人
+ * @param {{name:string, userId?:string, loginId:string, code:string, byPhone:boolean}[]} people 登録した人
  */
 export function printAccounts(people) {   // 一覧を印刷する関数
   let area = document.getElementById("print-area");   // 印刷用の入れ物（なければ作る）
@@ -21,13 +21,13 @@ export function printAccounts(people) {   // 一覧を印刷する関数
   mount(area,   // 入れる
     createElement("div", { class: "acct" },   // 1枚
       createElement("h1", { class: "acct__title" }, `シフト希望アプリ　ログイン一覧（${label(today())}）`),   // 見出し
-      createElement("p", { class: "acct__note" }, `URL：${location.origin}/　／　「名前」と「最初のパスワード」で入る →「新しいパスワードを決めてください」が出る → 自分のパスワード（8文字以上）を決める。最初のパスワードは7日まで・1回だけ`),   // 入り方
+      createElement("p", { class: "acct__note" }, `URL：${location.origin}/　／　「ID（または名前）」と「最初のパスワード」で入る →「新しいパスワードを決めてください」が出る → 自分のパスワード（8文字以上）を決める。最初のパスワードは7日まで・1回だけ`),   // 入り方
       createElement("table", { class: "acct__table" },   // 表
-        createElement("thead", null, createElement("tr", null, ["", "名前（ログインの ID）", "数字の ID", "最初のパスワード"].map((text) => createElement("th", null, text)))),   // 見出しの行
+        createElement("thead", null, createElement("tr", null, ["", "名前", "ログインの ID", "最初のパスワード"].map((text) => createElement("th", null, text)))),   // 見出しの行
         createElement("tbody", null, people.map((person, index) => createElement("tr", null,   // 1人
           createElement("td", null, String(index + 1)),   // 番号
           createElement("td", null, person.name),   // 名前
-          createElement("td", null, person.loginId),   // 数字の ID
+          createElement("td", null, person.userId || `${person.loginId}（数字）`),   // ログインの ID（なければ数字の ID）
           createElement("td", null, `${person.code}${person.byPhone ? "（電話の下4けた）" : ""}`))))),   // 最初のパスワード
       createElement("p", { class: "acct__note" }, "※この紙は店長だけが持ってください。本人に渡す時は、その人の行だけ見せてください"),   // 注意
     ),

@@ -137,7 +137,10 @@ async function activate({ loginId, code, password, check = false, userId = "" },
   const counted = await db.patchBack(`login_codes?login_id=eq.${id}&attempts=eq.${row.attempts}&used=eq.false`, { attempts: row.attempts + 1 });   // 足せた行
   if (!counted.length) throw fail("同時に送られました。少し待ってからもう一度ためしてください", 409);   // ほかのお願いが先に足した
   if (!sameText(row.code, String(code))) throw fail("IDか初回コードが違います", 400);   // コードがちがえばことわる（時間で見分けられない比べ方）
-  if (check) return { ok: true, loginId: id, check: true };   // 確かめるだけの時は、ここで返す（コードはまだ使える）
+  if (check) {   // 確かめるだけの時は、ここで返す（コードはまだ使える）
+    const [me] = await db.get(`members?login_id=eq.${id}&select=login_name`).catch(() => [null]);   // 店長が先に決めた ID（あれば。列がなくても止まらない）
+    return { ok: true, loginId: id, check: true, userId: me?.login_name || null };   // 新しいパスワードの画面で、ID の欄に先に入れておく
+  }
   // コードを「使用済み」にする（まだ使っていない時だけ＝同じコードを2回使えない）
   const claimed = await db.patchBack(`login_codes?login_id=eq.${id}&used=eq.false&code=eq.${row.code}`, { used: true });   // 使用済みにできた行
   if (!claimed.length) throw fail("IDか初回コードが違います", 400);   // もう使われていた
@@ -186,22 +189,33 @@ async function loginIdOf({ name }, env, http) {   // 名前から ID を出す�
 }
 
 /**
- * 最初のパスワード（電話番号の下4けた）を、その人の初回コードにする。店長だけ
- * 使える期限・まちがいの回数は、ふつうの初回コードと同じ（7日・5回）
- * @param {{memberId:string, code:string}} body だれに・どのコード
+ * 最初のパスワード（電話番号の下4けた）と、ログインの ID（英数字）を入れる。店長だけ
+ * ・code があれば初回コードにする（使える期限・まちがいの回数は、ふつうの初回コードと同じ 7日・5回）
+ * ・userId があればログインの ID にする（ほかの人が使っていればことわる。2026年12月20日）
+ * @param {{memberId:string, code?:string, userId?:string}} body だれに・どのコード・どの ID
  * @returns {Promise<{loginId:string}>}
  */
-async function setCode({ memberId, code }, request, env, http) {   // 最初のパスワードを決める関数
+async function setCode({ memberId, code, userId }, request, env, http) {   // 最初のパスワード・ID を入れる関数
   const boss = await caller(request, env, http);                     // お願いしてきた人
   if (boss.role !== "manager") throw fail("店長だけが使えます", 403);   // 店長でなければことわる
-  if (!/^\d{4}$/.test(String(code || ""))) throw fail("最初のパスワードは数字4けたです", 400);   // 4けたの数字だけ
+  if (code !== undefined && !/^\d{4}$/.test(String(code || ""))) throw fail("最初のパスワードは数字4けたです", 400);   // 4けたの数字だけ
+  const myId = userId ? normalizeUserId(userId) : "";   // ID（あれば）
+  if (myId && !isUserId(myId)) throw fail("ID は半角の英字・数字で3〜20文字（英字を1つ以上）にしてください", 400);   // ID の形
+  if (code === undefined && !myId) throw fail("入れるものがありません", 400);   // どちらもない
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(String(memberId || ""))) throw fail("店員が見つかりません", 400);   // 変な ID はことわる
   const db = rest(env, http);                                        // Supabase の表を使う道具
   const [member] = await db.get(`members?id=eq.${memberId}&company_id=eq.${boss.company_id}&select=id,login_id,account`);   // 同じ会社の、その店員
   if (!member) throw fail("店員が見つかりません", 404);   // いなければことわる
-  await db.upsert("login_codes?on_conflict=login_id", { login_id: member.login_id, code: String(code), used: false, attempts: 0, created_at: new Date().toISOString() });   // 初回コードを入れる（あれば作り直す）
-  if (member.account === "none") await db.patch(`members?id=eq.${member.id}`, { account: "invited" });   // アカウントなしなら「招待中」にする
-  return { loginId: String(member.login_id) };   // ID を返す
+  if (myId) {   // ID を入れる時
+    const taken = await db.get(`members?login_name=eq.${encodeURIComponent(myId)}&id=neq.${member.id}&select=id`);   // ほかの人が使っているか
+    if ((taken || []).length) throw fail(`ID「${myId}」はもう使われています`, 409);   // 使われている
+    await db.patch(`members?id=eq.${member.id}`, { login_name: myId });   // ID を入れる
+  }
+  if (code !== undefined) {   // 最初のパスワードを入れる時
+    await db.upsert("login_codes?on_conflict=login_id", { login_id: member.login_id, code: String(code), used: false, attempts: 0, created_at: new Date().toISOString() });   // 初回コードを入れる（あれば作り直す）
+    if (member.account === "none") await db.patch(`members?id=eq.${member.id}`, { account: "invited" });   // アカウントなしなら「招待中」にする
+  }
+  return { loginId: String(member.login_id), userId: myId || null };   // 数字の ID・ログインの ID を返す
 }
 
 // ------------------------------------------------------------

@@ -107,10 +107,14 @@ export const membersApi = {   // 店員の窓口
    * 本人は「名前」と「この4けた」で「はじめての方」から入り、自分のパスワードを決める（7日まで・5回まで）
    * @returns {{loginId:string}}
    */
-  async setLoginCode(memberId, code) {   // 最初のパスワードを決める関数
+  async setLoginCode(memberId, code, userId) {   // 最初のパスワード（と ID）を決める関数
     await requireManager();   // 店長でなければ止める
-    return callWorker("/set-code", { memberId, code: String(code) }, { withLogin: true });   // Worker が初回コードにする（管理用の鍵が必要なので Worker で）
+    const body = { memberId };   // 送る中身
+    if (code !== undefined && code !== null) body.code = String(code);   // 最初のパスワード（あれば）
+    if (userId) body.userId = String(userId);   // ログインの ID（あれば。2026年12月20日）
+    return callWorker("/set-code", body, { withLogin: true });   // Worker が入れる（管理用の鍵が必要なので Worker で）
   },
+
 
   // ---------- 人ごとのルール（店長だけ） ----------
 
