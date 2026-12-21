@@ -22,3 +22,15 @@ test("フルネームの形：紙の苗字のあとに空白を入れる", () =>
   assert.equal(fullName("テスト", "加藤"), "テスト");   // 苗字で始まらなければそのまま
   assert.equal(fullName("加藤", "加藤"), "加藤");   // 苗字だけならそのまま
 });
+
+// ------------------------------------------------------------
+// あいているログインの ID（2026年12月21日）
+// ------------------------------------------------------------
+import { nextFreeUserId } from "../js/lib/user-id.js";   // テストする関数
+
+test("新しい人の ID：その店舗の英字で、いちばん大きい番号の次・使われていれば飛ばす", () => {   // テスト：あいている ID
+  assert.equal(nextFreeUserId("anjo", ["anjo01", "anjo19", "fuku30", null]), "anjo20");   // 一番大きい番号の次
+  assert.equal(nextFreeUserId("ima", []), "ima01");   // だれもいなければ 01
+  assert.equal(nextFreeUserId("fuku", ["fuku05", "fuku06"], 5), "fuku07");   // 5番からためして、使われていれば次
+  assert.equal(nextFreeUserId("ANJO", ["Anjo02"]), "anjo03");   // 大文字・小文字は同じ
+});

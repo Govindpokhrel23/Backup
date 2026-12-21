@@ -33,3 +33,19 @@ export function isUserId(value) {   // 形を確かめる関数
 export function suggestUserId(prefix, number) {   // ID の見本を作る関数
   return `${String(prefix || "s").toLowerCase()}${String(number).padStart(2, "0")}`;   // 英字＋2けた
 }
+
+/**
+ * まだだれも使っていない ID を出す（店舗の英字＋番号。使われていれば次の番号。2026年12月21日）
+ * @param {string} prefix 店舗の英字（例 "anjo"）
+ * @param {Iterable<string>} taken もう使われている ID
+ * @param {number} [from] 何番からためすか（なければ、その英字の今いちばん大きい番号の次）
+ * @returns {string} 例 "anjo20"
+ */
+export function nextFreeUserId(prefix, taken, from) {   // あいている ID を出す関数
+  const used = new Set([...taken].filter(Boolean).map((id) => normalizeUserId(id)));   // 使われている ID（小文字）
+  const head = String(prefix || "s").toLowerCase();   // 英字
+  const numbers = [...used].filter((id) => id.startsWith(head) && /^\d+$/.test(id.slice(head.length))).map((id) => Number(id.slice(head.length)));   // その英字の番号
+  let number = from ?? (numbers.length ? Math.max(...numbers) + 1 : 1);   // ためす番号（なければ一番大きい番号の次）
+  while (used.has(suggestUserId(head, number))) number++;   // 使われていれば次へ
+  return suggestUserId(head, number);   // あいている ID
+}

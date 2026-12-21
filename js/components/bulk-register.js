@@ -24,7 +24,7 @@ import { inviteText, smsLink, lineLink } from "../lib/invite-message.js";   // �
 import { fullName } from "../lib/member-name.js";   // 「苗字 名前」の形にする道具を読む（2026年12月20日）
 import { nameKey } from "../lib/roster-csv.js";   // 名前を比べる形にする道具を読む
 import { printAccounts } from "./print-accounts.js";   // ID・パスワードの一覧を印刷する道具を読む（2026年12月20日）
-import { suggestUserId, normalizeUserId, isUserId } from "../lib/user-id.js";   // ログインの ID の道具を読む（2026年12月20日）
+import { suggestUserId, normalizeUserId, isUserId, nextFreeUserId } from "../lib/user-id.js";   // ログインの ID の道具を読む（2026年12月20日）
 import { CONFIG } from "../config.js";   // 設定を読む（店舗の英字）
 
 /** 選ぶ欄の「アンケートなし」 */
@@ -137,6 +137,7 @@ export function bulkRegister({ stores, members, onClose }) {   // まとめて�
    * 紙にいない人は、その店舗の紙のあとの番号
    */
   function suggestIds() {   // ID の見本を入れる関数
+    const taken = new Set(members.map((member) => member.loginName).filter(Boolean));   // もういる人の ID（重ならないように。2026年12月21日）
     const next = new Map();   // 店舗 → 次の番号（紙のあと）
     sections.forEach((section) => next.set(section.storeId, paperPeople([section]).length + 1));   // 紙の人数の次から
     rows.forEach((row) => {   // 1人ずつ
@@ -147,7 +148,10 @@ export function bulkRegister({ stores, members, onClose }) {   // まとめて�
       const position = section && row.personKey ? paperPeople([section]).findIndex((person) => person.key === row.personKey) + 1 : 0;   // 紙の番号
       const number = position > 0 ? position : (next.set(main, (next.get(main) || 1) + 1), next.get(main) - 1);   // 紙にいなければ次の番号
       const short = stores.find((store) => store.id === main)?.short || "";   // 店舗の短い名前
-      row.userId = suggestUserId(CONFIG.STORE_ID_PREFIX?.[short] || "s", number);   // 例 fuku05
+      const prefix = CONFIG.STORE_ID_PREFIX?.[short] || "s";   // 店舗の英字
+      const wish = suggestUserId(prefix, number);   // 例 fuku05
+      row.userId = taken.has(wish) ? nextFreeUserId(prefix, taken) : wish;   // 使われていれば、あいている番号
+      taken.add(row.userId);   // この人の分も「使った」にする
     });
   }
 
