@@ -507,3 +507,42 @@ grant execute on all functions in schema public to authenticated, service_role; 
 alter default privileges in schema public revoke all on tables from anon;   -- これから作る表も、ログイン前の人には使わせない
 alter default privileges in schema public revoke all on sequences from anon;   -- これから作る番号も同じ
 alter default privileges in schema public revoke execute on functions from public, anon;   -- これから作る関数も同じ
+
+-- ------------------------------------------------------------
+-- シフトの写真（2026年12月31日。supabase/updates/2026-12-31-shift-photos.sql と同じ）
+-- ------------------------------------------------------------
+-- 写真の一覧
+create table if not exists shift_photos (   -- シフトの写真の表
+  id text primary key default gen_random_uuid()::text,   -- 写真のID
+  company_id text not null references companies(id) on delete cascade,   -- 会社
+  store_id text not null references stores(id) on delete cascade,   -- 店舗
+  week_start date not null,   -- どの週（月曜日）
+  path text not null unique,   -- 置き場の中の場所（会社ID/店舗ID/週/写真ID.jpg）
+  created_at timestamptz not null default now(),   -- のせた時
+  created_by text references members(id) on delete set null   -- のせた人
+);
+create index if not exists shift_photos_week on shift_photos (store_id, week_start);   -- 店舗と週で早く探す
+alter table shift_photos enable row level security;   -- 表のルールを使う
+drop policy if exists "shift_photos read" on shift_photos;   -- 前のルールを消す（何回動かしても大丈夫に）
+create policy "shift_photos read" on shift_photos for select to authenticated using (company_id = my_company());   -- 見る：同じ会社の人
+drop policy if exists "shift_photos add" on shift_photos;
+create policy "shift_photos add" on shift_photos for insert to authenticated with check (i_am_manager() and company_id = my_company() and store_in_my_company(store_id));   -- のせる：店長だけ
+drop policy if exists "shift_photos remove" on shift_photos;
+create policy "shift_photos remove" on shift_photos for delete to authenticated using (i_am_manager() and company_id = my_company());   -- 消す：店長だけ
+grant select, insert, delete on shift_photos to authenticated;   -- ログインした人が使える（ルールの中で）
+
+-- 写真の置き場（Supabase の Storage がある時だけ。テスト用の Postgres にはないので飛ばす）
+do $storage$
+begin
+  if exists (select 1 from pg_namespace where nspname = 'storage') then
+    execute $q$insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('shift-photos', 'shift-photos', false, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = false, file_size_limit = 5242880, allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp']$q$;
+    execute $q$drop policy if exists "shift-photos read" on storage.objects$q$;
+    execute $q$create policy "shift-photos read" on storage.objects for select to authenticated using (bucket_id = 'shift-photos' and (storage.foldername(name))[1] = my_company())$q$;
+    execute $q$drop policy if exists "shift-photos add" on storage.objects$q$;
+    execute $q$create policy "shift-photos add" on storage.objects for insert to authenticated with check (bucket_id = 'shift-photos' and i_am_manager() and (storage.foldername(name))[1] = my_company())$q$;
+    execute $q$drop policy if exists "shift-photos remove" on storage.objects$q$;
+    execute $q$create policy "shift-photos remove" on storage.objects for delete to authenticated using (bucket_id = 'shift-photos' and i_am_manager() and (storage.foldername(name))[1] = my_company())$q$;
+  end if;
+end $storage$;

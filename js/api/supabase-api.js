@@ -14,6 +14,7 @@ import { noticesApi } from "./supabase/notices.js";   // お知らせ・確認�
 import { callsApi } from "./supabase/calls.js";       // 人が足りない時の自動連絡
 import { aiApi } from "./supabase/ai.js";             // AIの下書き・学び
 import { backupApi } from "./supabase/backup.js";     // データの書き出し
+import { photosApi } from "./supabase/photos.js";     // シフトの写真（2026年12月31日）
 
 /** 画面が使う関数（mock-api.js と同じ名前） */
 export const supabaseApi = {   // 本物（Supabase）版の窓口。下の部品を1つにまとめる
@@ -25,6 +26,7 @@ export const supabaseApi = {   // 本物（Supabase）版の窓口。下の部�
   ...callsApi,   // 人が足りない時の連絡
   ...aiApi,   // AIの下書きと覚えたこと
   ...backupApi,   // バックアップ
+  ...photosApi,   // シフトの写真
   /** 見本データを戻す（本物では使えない） */
   async resetMock() {   // テスト版にだけある「最初にもどす」
     throw new Error("本物のデータは戻せません");   // 本物ではできないのでエラーにする

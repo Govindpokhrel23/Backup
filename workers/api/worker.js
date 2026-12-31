@@ -27,6 +27,7 @@
 import { sendWebPush } from "./lib/webpush.js";   // 通知を1つ送る道具を読む（暗号の計算は lib/webpush.js）
 import { sendTomorrowReminders } from "./lib/reminder.js";   // 「明日はシフトです」の通知を送る道具を読む（2026年11月22日）
 import { resolveLoginId } from "./lib/name-login.js";   // 名前から ID を出す道具を読む（2026年11月22日）
+import { deleteOldPhotos, storageRemover } from "./lib/photo-cleanup.js";   // 2年たった写真を消す道具を読む（2026年12月31日）
 import { normalizeUserId, isUserId } from "./lib/user-id.js";   // 自分で決める ID の決まりを読む（2026年12月20日）
 
 /** 初回コードを何日使えるか */
@@ -53,8 +54,15 @@ export default {   // Worker の本体
    */
   async scheduled(event, env, ctx, deps = {}) {   // 決まった時間に動く関数
     const http = deps.fetch || fetch;   // 外へのお願いに使う fetch
-    if (!env.VAPID_PRIVATE_JWK || !env.VAPID_PUBLIC_KEY) return;   // 通知の鍵がなければ何もしない
     const now = deps.now || new Date(event?.scheduledTime || Date.now());   // 今の時間
+    // 2年たったシフトの写真を消す（2026年12月31日。通知の鍵がなくても動く）
+    const cleanup = env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY   // Supabase の鍵があれば
+      ? deleteOldPhotos(rest(env, http), storageRemover(env, http), now)   // 古い写真を消す
+        .then((result) => console.log("古い写真を消した", JSON.stringify(result)))   // 結果を記録
+        .catch((error) => console.error("古い写真を消す時にエラー", error?.message))   // エラーを記録
+      : Promise.resolve();   // なければ何もしない
+    if (ctx?.waitUntil) ctx.waitUntil(cleanup); else await cleanup;   // 終わるまで待つ
+    if (!env.VAPID_PRIVATE_JWK || !env.VAPID_PUBLIC_KEY) return;   // 通知の鍵がなければ、通知は送らない
     const job = sendTomorrowReminders(rest(env, http), (sub, payload) => sendWebPush(sub, payload, env, http), now)   // 明日の通知を送る
       .then((result) => console.log("明日のシフトの通知", JSON.stringify(result)))   // 結果を記録（Cloudflare のログ）
       .catch((error) => console.error("明日のシフトの通知でエラー", error?.message));   // エラーを記録（中身は外に出さない）

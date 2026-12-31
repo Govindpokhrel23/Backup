@@ -27,6 +27,7 @@ import { renderSettings } from "./screens/settings.js";   // 設定
 import { renderStores } from "./screens/stores.js";   // 店舗の管理
 import { renderAi } from "./screens/ai.js";   // AIの設定
 import { renderReport } from "./screens/report.js";   // 勤務時間の集計
+import { renderPhotos } from "./screens/photos.js";   // シフトの写真の画面（2026年12月31日）
 import { renderHopes } from "./screens/hopes.js";   // 希望（店長。2026年11月22日）
 import { renderHelp } from "./screens/help.js";   // ヘルプ（使い方）（2026年11月15日）
 
@@ -43,6 +44,7 @@ const ROUTES = [   // 画面の表
   { path: "/calendar", render: renderCalendar, who: "all" },   // 自分の勤務のカレンダー
   { path: "/published", render: renderPublished, who: "all" },   // 公開したシフト（お店全員の分）
   { path: "/shift", render: renderShiftEditor, who: "manager" },   // シフト作成（店長だけ）
+  { path: "/photos", render: renderPhotos, who: "all" },   // シフト（紙のシフト表の写真。2026年12月31日）
   { path: "/hopes", render: renderHopes, who: "manager" },   // 希望（店長だけ。2026年11月22日：シフト作成の上から別のタブにした）
   { path: "/store", render: renderStoreMenu, who: "manager" },   // 店舗メニュー（店長だけ）
   { path: "/staff", render: renderStaff, who: "manager" },   // スタッフの登録・設定（追加・時給・働き方のルール）
@@ -75,18 +77,20 @@ const TABS = {   // 下のタブ
 const HOPES_TABS = {   // 希望だけモードのタブ
   manager: [                                                          // 店長
     { path: "/hopes", label: "みんなの希望", icon: "hope" },          // 出された希望を見る・印刷する
+    { path: "/photos", label: "シフト", icon: "calendar" },           // 紙のシフト表の写真をのせる（2026年12月31日）
     { path: "/kibou", label: "自分の希望", icon: "edit" },            // 店長も自分の希望を出せる
     { path: "/staff", label: "スタッフ", icon: "store" },             // アカウントを作る（アンケートからまとめて）
     { path: "/settings", label: "設定", icon: "list" },               // パスワード・ログアウト
   ],
   staff: [                                                            // 店員
     { path: "/kibou", label: "希望を出す", icon: "edit" },            // 入れる日・時間と休み希望を出す
+    { path: "/photos", label: "シフト", icon: "calendar" },           // 紙のシフト表の写真を見る（2026年12月31日）
     { path: "/settings", label: "設定", icon: "list" },               // パスワード・ログアウト
   ],
 };
 
 /** 希望だけモードで開ける画面（ほかは一時停止） */
-const HOPES_PATHS = ["/login", "/kibou", "/hopes", "/staff", "/settings"];   // 開ける画面
+const HOPES_PATHS = ["/login", "/kibou", "/hopes", "/photos", "/staff", "/settings"];   // 開ける画面（シフトの写真も。2026年12月31日）
 
 /** はじめに開く画面（ふだんはホーム。希望だけモードでは希望の画面） */
 function homePath() {   // はじめの画面を出す関数

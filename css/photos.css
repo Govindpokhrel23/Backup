@@ -1,0 +1,19 @@
+/* ============================================================
+   photos.css — 「シフト」の画面（紙のシフト表の写真）の見た目（2026年12月31日）
+   ------------------------------------------------------------
+   このファイルは、screens/photos.js の見た目のファイルです。
+   ・写真は横いっぱい。押すと黒い画面で大きく（指で拡大できる）
+   ============================================================ */
+
+.photo-upload { display: flex; flex-direction: column; gap: 8px; }   /* のせるカード */
+.photo-busy { padding: 12px; text-align: center; font-weight: 700; }   /* のせている途中の文 */
+.photo-list { display: flex; flex-direction: column; gap: 12px; }   /* 写真を縦に */
+.photo-card { margin: 0; padding: 6px !important; }   /* 写真のカード */
+.photo-card__open { display: block; width: 100%; padding: 0; border: none; background: none; cursor: zoom-in; }   /* 押すところ */
+.photo-card__open img { display: block; width: 100%; height: auto; border-radius: 10px; background: var(--surface-2); }   /* 写真 */
+.photo-card__cap { display: flex; justify-content: space-between; align-items: center; padding: 6px 4px 2px; }   /* 下の行 */
+.photo-note { text-align: center; font-size: 12px; }   /* 2年で消える説明 */
+.photo-week-tag { margin-left: 6px; vertical-align: middle; }   /* 今週・来週の印 */
+.photo-viewer { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.92); overflow: auto; -webkit-overflow-scrolling: touch; display: flex; align-items: center; justify-content: center; touch-action: pinch-zoom pan-x pan-y; }   /* 大きく見る黒い画面 */
+.photo-viewer img { max-width: 100%; height: auto; }   /* 写真（指で拡大） */
+.photo-viewer__close { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(255, 255, 255, 0.9); font-size: 20px; }   /* 閉じるボタン */
