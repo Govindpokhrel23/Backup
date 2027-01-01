@@ -138,3 +138,6 @@ input, select, textarea { font-size: 16px; }   /* 入力欄（16px より小さ�
 .screen-header--slim .me-chip__dot { width: 26px; height: 26px; }   /* 小さい見出しの時の丸 */
 .kibou-head__row { justify-content: flex-start; gap: 8px; }   /* 希望入力：タイトルと立場をならべる */
 .kibou-head__row .me-chip { margin-left: auto; }   /* 自分の名前は右上 */
+/* 希望を保存した週のタブは緑（2027年1月1日。「入力済み」の文字のかわり） */
+.week-tab.is-saved, .screen-header .week-tab.is-saved { background: #2E8B57 !important; border-color: #2E8B57 !important; color: #fff !important; }   /* 保存した週：緑の地に白い文字 */
+.screen-header .week-tab.is-saved[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--cream); }   /* 保存した週を選んでいる時は、まわりにクリームの輪 */

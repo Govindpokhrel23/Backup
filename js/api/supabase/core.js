@@ -221,19 +221,19 @@ export function rankAt(member, storeId) {   // その店舗での順位を出す
 }
 
 /** お知らせをまとめて送る（memberIds の人に同じ文） */
-export async function notify(memberIds, text) {   // お知らせを保存する関数
+export async function notify(memberIds, text, url) {   // お知らせを保存する関数（url＝通知を押した時に開く画面。2027年1月1日）
   const ids = [...new Set(memberIds.filter(Boolean))];             // 同じ人には1回
   if (!ids.length) return;   // だれもいなければ終わり
   const client = await supabaseClient();   // Supabase の道具
   must(await client.from("notifications").insert(ids.map((id) => ({ member_id: id, text }))));   // 1人1件保存
-  sendPush(ids, text);   // スマホにも通知を送る（待たない）
+  sendPush(ids, text, url);   // スマホにも通知を送る（待たない）
 }
 
 /**
  * プッシュ通知を送る（Worker の /push にたのむ）。2026年11月6日
  * 通知が送れなくても、アプリのお知らせは残っているので、エラーでも止めない（待たない）
  */
-export function sendPush(memberIds, text) {   // スマホに通知を送る関数（待たない）
+export function sendPush(memberIds, text, url) {   // スマホに通知を送る関数（待たない。url＝開く画面 例 "./#/photos"）
   if (!CONFIG.API_WORKER_URL || !CONFIG.VAPID_PUBLIC_KEY) return;   // 設定がなければ送らない
   (async () => {   // 裏で送る
     const client = await supabaseClient();   // Supabase の道具
@@ -242,7 +242,7 @@ export function sendPush(memberIds, text) {   // スマホに通知を送る関�
     await fetch(`${CONFIG.API_WORKER_URL.replace(/\/$/, "")}/push`, {   // Worker の /push に送る
       method: "POST",   // 送る方法
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },   // 中身は JSON・ログインの証明つき
-      body: JSON.stringify({ memberIds, text }),   // 送る人と文
+      body: JSON.stringify({ memberIds, text, ...(url ? { url } : {}) }),   // 送る人と文（と開く画面）
     });
   })().catch((error) => console.warn("通知を送れませんでした（お知らせは残っています）", error));   // 失敗しても止めない
 }

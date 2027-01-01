@@ -42,6 +42,12 @@ export const photosApi = {   // 写真の窓口（テスト版）
     return reply({ id, path: id });   // のせた写真
   },
 
+  /** 写真をのせたことを知らせる（テスト版は何もしない。本物はスマホに通知） */
+  async announceShiftPhotos() {   // 知らせる関数
+    requireManager(load());   // 店長でなければ止める
+    return reply(0);   // 0人
+  },
+
   /** 写真を消す（店長） */
   async deleteShiftPhoto(photo) {   // 消す関数
     requireManager(load());   // 店長でなければ止める

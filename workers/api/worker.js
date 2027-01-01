@@ -27,6 +27,7 @@
 import { sendWebPush } from "./lib/webpush.js";   // 通知を1つ送る道具を読む（暗号の計算は lib/webpush.js）
 import { sendTomorrowReminders } from "./lib/reminder.js";   // 「明日はシフトです」の通知を送る道具を読む（2026年11月22日）
 import { resolveLoginId } from "./lib/name-login.js";   // 名前から ID を出す道具を読む（2026年11月22日）
+import { sendHopeReminders } from "./lib/hope-reminder.js";   // 希望の出し忘れの通知を送る道具を読む（2027年1月1日）
 import { deleteOldPhotos, storageRemover } from "./lib/photo-cleanup.js";   // 2年たった写真を消す道具を読む（2026年12月31日）
 import { normalizeUserId, isUserId } from "./lib/user-id.js";   // 自分で決める ID の決まりを読む（2026年12月20日）
 
@@ -67,6 +68,11 @@ export default {   // Worker の本体
       .then((result) => console.log("明日のシフトの通知", JSON.stringify(result)))   // 結果を記録（Cloudflare のログ）
       .catch((error) => console.error("明日のシフトの通知でエラー", error?.message));   // エラーを記録（中身は外に出さない）
     if (ctx?.waitUntil) ctx.waitUntil(job); else await job;   // 終わるまで待つ
+    // 希望を出し忘れている人に通知（締切の前の日・締切の日。2027年1月1日）
+    const hopeJob = sendHopeReminders(rest(env, http), (sub, payload) => sendWebPush(sub, payload, env, http), now)   // 出し忘れの通知
+      .then((result) => console.log("希望の出し忘れの通知", JSON.stringify(result)))   // 結果を記録
+      .catch((error) => console.error("希望の出し忘れの通知でエラー", error?.message));   // エラーを記録
+    if (ctx?.waitUntil) ctx.waitUntil(hopeJob); else await hopeJob;   // 終わるまで待つ
   },
 
   /**
@@ -313,7 +319,7 @@ async function caller(request, env, http) {   // お願いした人を調べる�
  * @param {{memberIds:string[], text:string}} body  だれに・何を
  * @returns {{sent:number, removed:number}} 送った数・使えなくなって消した宛先の数
  */
-async function push({ memberIds, text }, request, env, http) {   // スマホに通知を送る関数
+async function push({ memberIds, text, url }, request, env, http) {   // スマホに通知を送る関数（url＝押した時に開く画面。2027年1月1日）
   const from = await caller(request, env, http);                     // 送る人
   if (!Array.isArray(memberIds) || !memberIds.length || !text) return { sent: 0, removed: 0 };   // 送る人・文がなければ何もしない
   if (!env.VAPID_PRIVATE_JWK || !env.VAPID_PUBLIC_KEY) throw fail("通知の鍵が Worker に入っていません", 500);   // 通知の鍵がなければエラー
@@ -327,7 +333,8 @@ async function push({ memberIds, text }, request, env, http) {   // スマホに
   const people = await db.get(`members?id=in.(${encodeURIComponent(ids)})&company_id=eq.${from.company_id}${onlyBoss}&select=id`);   // 送ってよい人だけ
   if (!people.length) return { sent: 0, removed: 0 };   // いなければ何もしない
   const subs = await db.get(`push_subs?member_id=in.(${encodeURIComponent(people.map((member) => `"${member.id}"`).join(","))})&select=*`);   // スマホの宛先
-  const payload = JSON.stringify({ title: "シフト", body: String(text).slice(0, 200), url: "./#/home" });   // 通知の中身
+  const page = /^\.\/#\/[a-z]{1,20}$/.test(String(url || "")) ? url : "./#/home";   // 開く画面（アプリの中の画面だけ。ほかのサイトには飛ばさない）
+  const payload = JSON.stringify({ title: "シフト", body: String(text).slice(0, 200), url: page });   // 通知の中身
   let sent = 0;                                                      // 送れた数
   let removed = 0;                                                   // 消した宛先の数
   for (const sub of subs) {   // 宛先ごとに

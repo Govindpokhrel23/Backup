@@ -131,14 +131,13 @@ export async function renderKibou(app) {   // 希望入力の画面を描く関�
   function weekTabs() {   // 週のタブを作る関数
     return createElement("div", { class: "week-tabs" },   // タブの入れ物
       weeks.map((period, index) => {   // 週ごとに
-        const done = (period.savedBefore || period.touched) && !period.days.some((day) => day.kind === "none");   // 全部の日を選び終わった週か
+        const saved = period.savedBefore && !period.touched && !period.prefilled;   // 保存してある週（さわって保存していない・前の週から入れただけの週はのぞく）
         return createElement("button", {   // タブのボタン
-          class: "chip week-tab",   // 見た目
+          class: `chip week-tab ${saved ? "is-saved" : ""}`,   // 見た目（保存した週は緑。2027年1月1日）
           "aria-pressed": String(index === current),   // 選んでいる週に印
           onclick: () => { current = index; message = ""; draw(); },   // 押したらその週へ
         },
-          createElement("span", { class: "num" }, `${shortLabel(period.weekStart)}〜`),   // 週の始まり
-          createElement("span", { class: `week-tab__state ${done ? "is-done" : ""}` }, period.prefilled ? "前の週から" : period.touched ? "未保存" : done ? "入力済み" : "未入力"),   // 前の週から・未保存・入力済み
+          createElement("span", { class: "num" }, `${shortLabel(period.weekStart)}〜`, saved ? " ✓" : ""),   // 週の始まり（保存した週は ✓。2027年1月1日：「入力済み」などの文字はやめた）入力済み
         );
       }));
   }

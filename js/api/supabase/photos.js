@@ -8,7 +8,7 @@
 // ・2年たった写真は Worker が毎日自動で消す
 // ============================================================
 
-import { supabaseClient, requireManager, requireMe, must, newId } from "./core.js";   // Supabase の道具を読む
+import { supabaseClient, requireManager, requireMe, must, newId, notify } from "./core.js";   // Supabase の道具・お知らせを読む
 
 /** 写真の置き場の名前 */
 const BUCKET = "shift-photos";   // Storage の置き場
@@ -44,6 +44,23 @@ export const photosApi = {
     const saved = await client.from("shift_photos").insert({ id, company_id: boss.companyId, store_id: storeId, week_start: weekStart, path, created_by: boss.id });   // 一覧に足す
     if (saved.error) { await client.storage.from(BUCKET).remove([path]); throw new Error(saved.error.message); }   // 足せなければ写真も消す
     return { id, path };   // のせた写真
+  },
+
+  /**
+   * 写真をのせたことを、その店舗で働ける人みんなに知らせる（店長。2027年1月1日）
+   * のせ終わった時に1回だけ呼ぶ（何枚のせても通知は1回）
+   * @param {string} storeId 店舗
+   * @param {string} weekStart 週（月曜日）
+   * @param {string} storeName 店舗の名前（文に入れる）
+   */
+  async announceShiftPhotos(storeId, weekStart, storeName) {   // みんなに知らせる関数
+    const boss = await requireManager();   // 店長でなければ止める
+    const client = await supabaseClient();   // Supabase の道具
+    const people = must(await client.from("members").select("id,stores,main_store_id,active,developer").eq("company_id", boss.companyId).eq("active", true));   // 会社の働いている人
+    const ids = people.filter((member) => !member.developer && member.id !== boss.id && (member.main_store_id === storeId || (member.stores || []).some((store) => store.storeId === storeId))).map((member) => member.id);   // その店舗で働ける人（自分はのぞく）
+    const [, month, day] = weekStart.split("-").map(Number);   // 週の月・日
+    await notify(ids, `${storeName} ${month}/${day}〜 のシフトがのりました`, "./#/photos");   // お知らせ＋スマホの通知（押すとシフトの画面）
+    return ids.length;   // 知らせた人数
   },
 
   /** 写真を消す（店長） */

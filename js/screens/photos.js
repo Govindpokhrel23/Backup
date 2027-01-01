@@ -7,6 +7,7 @@
 // ・上：店舗の切りかえ（3店舗。スタッフもほかの店舗を見られる）
 // ・「‹ 週 ›」で週を動かす。はじめは来週（来週の写真がなければ今週）
 // ・店長：「写真をのせる」（何枚でも。のせる前に小さくする）・1枚ずつ消せる
+//   のせ終わったら、その店舗で働ける人みんなのスマホに通知（2027年1月1日。押すとこの画面）
 // ・スタッフ：見るだけ。写真を押すと大きく見られる（指で拡大できる）
 // ・2年たった写真は自動で消える（Cloudflare Worker が毎日）
 // ============================================================
@@ -102,7 +103,10 @@ export async function renderPhotos(app) {   // シフトの画面を描く関数
       } catch (error) { toast(error.message); }   // 理由
     }
     busy = ""; await load(); draw();   // 読みなおす
-    if (done) toast(`${done}枚のせました`);   // お知らせ
+    if (!done) return;   // 1枚ものせられなかった
+    let told = 0;   // 知らせた人数
+    try { told = await api.announceShiftPhotos(storeId, week, activeStores().find((store) => store.id === storeId)?.name || ""); } catch { /* 通知できなくても写真はのっている */ }   // みんなに知らせる
+    toast(told ? `${done}枚のせました。${told}人に知らせました` : `${done}枚のせました`);   // お知らせ
   }
 
   /** 写真1枚のカード（押すと大きく見る。店長は消せる） */
